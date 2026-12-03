@@ -36,6 +36,7 @@ const envSchema = z.object({
     .optional(),
   KAI_CHAIN_ID: z.coerce.number().int().default(11155111),
   KAI_RPC_URL: z.url().optional(),
+  SIM_ETHEREUM_RPC_URL: z.url({ protocol: /^https?$/ }).optional(),
   KAI_DEPLOYMENTS_DIR: z.string().default(resolve(repoRoot, 'contracts', 'deployments')),
   KAI_EVENTS_FILE: z.string().default(resolve(appRoot, 'data', 'events.jsonl')),
   AGENT_PRIVATE_KEY: privateKeySchema.optional(),
@@ -56,6 +57,7 @@ export interface KaiConfig {
   runApiToken: string | undefined;
   chainId: number;
   rpcUrl: string | undefined;
+  simulationEthereumRpcUrl: string | undefined;
   deploymentsDir: string;
   eventsFile: string;
   agentPrivateKey: Hex | undefined;
@@ -85,6 +87,7 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     runApiToken: e.KAI_RUN_API_TOKEN,
     chainId: e.KAI_CHAIN_ID,
     rpcUrl: e.KAI_RPC_URL,
+    simulationEthereumRpcUrl: e.SIM_ETHEREUM_RPC_URL,
     deploymentsDir: e.KAI_DEPLOYMENTS_DIR,
     eventsFile: e.KAI_EVENTS_FILE,
     agentPrivateKey: e.AGENT_PRIVATE_KEY,

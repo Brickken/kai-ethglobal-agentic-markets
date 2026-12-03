@@ -1,4 +1,6 @@
+import { resolve } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
+import { replayTransfers } from '@kai/sim';
 import { serve } from '@hono/node-server';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
@@ -10,7 +12,7 @@ import { loadDeployments } from './chain/deployments.ts';
 import { ExecutionService } from './chain/execution.ts';
 import { MandateService } from './chain/mandate.ts';
 import { TokenService } from './chain/tokens.ts';
-import { loadConfig } from './config.ts';
+import { loadConfig, repoRoot } from './config.ts';
 import { EventBus } from './events/bus.ts';
 import { JsonlEventStore } from './events/store.ts';
 import { createLogger } from './logger.ts';
@@ -85,6 +87,11 @@ const app = createApp({
   runs,
   mandate,
   corsOrigin: config.corsOrigin,
+  replayTransfers: (preview) =>
+    replayTransfers(preview, {
+      contractsDir: resolve(repoRoot, 'contracts'),
+      ethereumRpcUrl: config.simulationEthereumRpcUrl,
+    }),
   ...(config.runApiToken ? { runApiToken: config.runApiToken } : {}),
   status: {
     chainId: config.chainId,

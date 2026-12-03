@@ -1,10 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { getAddress, isAddress, type Address } from 'viem';
 import { z } from 'zod';
 import type { KaiEvent } from '@kai/shared';
+import { transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
 import { RunBusyError, type RunManager } from '../agent/runs.ts';
 import type { MandateService } from '../chain/mandate.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -29,6 +31,7 @@ export interface AppDeps {
   status: AppStatus;
   corsOrigin: string;
   runApiToken?: string;
+  replayTransfers?: (preview: TransferPreview) => Promise<TransferTimeline>;
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
@@ -53,6 +56,20 @@ export function createApp(deps: AppDeps): Hono {
     }),
   );
   const runTokenHash = deps.runApiToken ? hashToken(deps.runApiToken) : undefined;
+
+  const authorizeJson = (c: Context): Response | undefined => {
+    if (!runTokenHash) return json({ error: 'KAI_RUN_API_TOKEN is not set.' }, 503);
+    const bearer = /^Bearer ([A-Za-z0-9._~-]+)$/i.exec(c.req.header('Authorization') ?? '')?.[1];
+    if (!bearer || !timingSafeEqual(runTokenHash, hashToken(bearer))) {
+      c.header('WWW-Authenticate', 'Bearer');
+      return c.json({ error: 'A valid run API token is required.' }, 401);
+    }
+    const mediaType = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+    if (mediaType !== 'application/json') {
+      return json({ error: 'Content-Type must be application/json.' }, 415);
+    }
+    return undefined;
+  };
 
   app.get('/health', () =>
     json({ ok: true, runsEnabled: deps.runs !== undefined && runTokenHash !== undefined, ...deps.status }),
@@ -113,15 +130,8 @@ export function createApp(deps: AppDeps): Hono {
     if (!deps.runs || !runTokenHash) {
       return json({ error: deps.status.disabledReason ?? 'Runs are disabled.' }, 503);
     }
-    const bearer = /^Bearer ([A-Za-z0-9._~-]+)$/i.exec(c.req.header('Authorization') ?? '')?.[1];
-    if (!bearer || !timingSafeEqual(runTokenHash, hashToken(bearer))) {
-      c.header('WWW-Authenticate', 'Bearer');
-      return c.json({ error: 'A valid run API token is required.' }, 401);
-    }
-    const mediaType = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
-    if (mediaType !== 'application/json') {
-      return json({ error: 'Content-Type must be application/json.' }, 415);
-    }
+    const denied = authorizeJson(c);
+    if (denied) return denied;
     const body = runRequestSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) {
       return json({ error: z.prettifyError(body.error) }, 400);
@@ -133,6 +143,25 @@ export function createApp(deps: AppDeps): Hono {
         return json({ error: error.message, activeRunId: error.activeRunId }, 409);
       }
       throw error;
+    }
+  });
+
+  let previewInProgress = false;
+  app.post('/simulations/transfers', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const denied = authorizeJson(c);
+    if (denied) return denied;
+    if (!deps.replayTransfers) return json({ error: 'The transfer simulator is disabled.' }, 503);
+    const request = transferPreviewSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!request.success) return json({ error: z.prettifyError(request.error) }, 400);
+    if (previewInProgress) return json({ error: 'Another transfer preview is in progress.' }, 409);
+
+    previewInProgress = true;
+    try {
+      return json(await deps.replayTransfers(request.data));
+    } catch {
+      return json({ error: 'The transfer simulator could not complete the preview.' }, 503);
+    } finally {
+      previewInProgress = false;
     }
   });
 

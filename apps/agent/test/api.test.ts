@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createApp, type AppStatus } from '../src/api/server.ts';
+import { createApp, type AppDeps, type AppStatus } from '../src/api/server.ts';
 import { RunManager, type GoalRunner } from '../src/agent/runs.ts';
 import { EventBus } from '../src/events/bus.ts';
 import { createLogger } from '../src/logger.ts';
@@ -19,7 +19,7 @@ const status: AppStatus = {
   disabledReason: undefined,
 };
 
-function setup(runner: GoalRunner) {
+function setup(runner: GoalRunner, replayTransfers?: AppDeps['replayTransfers']) {
   const bus = new EventBus();
   const runs = new RunManager({
     runner,
@@ -34,6 +34,7 @@ function setup(runner: GoalRunner) {
     status,
     corsOrigin: frontendOrigin,
     runApiToken,
+    replayTransfers,
     heartbeatMs: 50,
   });
   return { app, bus, runs };
@@ -96,6 +97,40 @@ describe('agent API', () => {
     expect(allowed.headers.get('access-control-allow-headers')).toMatch(/Authorization/i);
     const denied = await preflight('https://other.example');
     expect(denied.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('serves an authenticated transfer preview without starting a live run', async () => {
+    const recipient = '0x0000000000000000000000000000000000000020';
+    const goal = 'Pay the treasury after the bucket refills.';
+    const preview = {
+      goal,
+      allowedRecipient: recipient,
+      initialBalance: '100',
+      limits: { validForSeconds: 100, maxPerTransaction: '25', maxCumulative: '50', bucket: null },
+      steps: [{ afterSeconds: 1, recipient, amount: '20' }],
+    };
+    const { app, runs, bus } = setup({ run: async () => 'ok' }, async (request) => {
+      expect(request.initialBalance).toBe(100n);
+      expect(request.steps[0]?.amount).toBe(20n);
+      return { source: 'sim', goal: request.goal, fork: null, steps: [] };
+    });
+    const postPreview = { ...post(goal), body: JSON.stringify(preview) };
+    expect(
+      (
+        await app.request('/simulations/transfers', {
+          ...postPreview,
+          headers: { 'content-type': 'application/json' },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (await app.request('/simulations/transfers', { ...postPreview, body: JSON.stringify({ goal }) })).status,
+    ).toBe(400);
+    const response = await app.request('/simulations/transfers', postPreview);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ source: 'sim', goal, fork: null });
+    expect(runs.list()).toEqual([]);
+    expect(bus.history()).toEqual([]);
   });
 
   it('starts a run, rejects a second one while busy, and records the lifecycle events', async () => {
