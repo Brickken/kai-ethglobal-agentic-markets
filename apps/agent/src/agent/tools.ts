@@ -25,8 +25,12 @@ export interface ToolDeps {
 
 const amountSchema = z
   .string()
-  .regex(/^\d+(\.\d+)?$/, 'A positive decimal amount in token units, for example "250.5"')
+  .regex(/^\d+(\.\d+)?$/, 'A non-negative decimal amount in token units, for example "250.5"')
   .describe('Amount in token units, for example "250.5"');
+
+const positiveAmountSchema = amountSchema
+  .refine((value) => /[1-9]/.test(value), 'Amount must be greater than zero')
+  .describe('Positive amount in token units, for example "250.5"');
 
 const tokenSchema = z.string().describe('Token symbol (for example "kUSDC") or token address');
 
@@ -125,11 +129,14 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
       inputSchema: z.object({
         token: tokenSchema,
         to: z.string().describe('Recipient address'),
-        amount: amountSchema,
+        amount: positiveAmountSchema,
       }),
       run: tracked('transfer_token', async ({ token, to, amount }) => {
         const address = deps.tokens.resolve(token);
         const base = await deps.tokens.toBaseUnits(address, amount);
+        if (base <= 0n) {
+          throw new Error('Transfer amount must be greater than zero.');
+        }
         return execute(prepareTransfer({ token: address, to: addressOf(to), amount: base }));
       }),
     }),
@@ -160,7 +167,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
         inputSchema: z.object({
           tokenIn: tokenSchema,
           tokenOut: tokenSchema,
-          amountIn: amountSchema,
+          amountIn: positiveAmountSchema,
           minAmountOut: amountSchema.describe('Minimum output in token units (slippage protection)'),
           feeTier: z
             .union([z.literal(500), z.literal(3000), z.literal(10000)])
@@ -169,6 +176,13 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
         run: tracked('swap_exact_input', async ({ tokenIn, tokenOut, amountIn, minAmountOut, feeTier }) => {
           const tokenInAddress = deps.tokens.resolve(tokenIn);
           const tokenOutAddress = deps.tokens.resolve(tokenOut);
+          if (tokenInAddress === tokenOutAddress) {
+            throw new Error('tokenIn and tokenOut must be different tokens.');
+          }
+          const baseIn = await deps.tokens.toBaseUnits(tokenInAddress, amountIn);
+          if (baseIn <= 0n) {
+            throw new Error('Swap amountIn must be greater than zero.');
+          }
           return execute(
             prepareExactInputSingle({
               router,
@@ -176,7 +190,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
               tokenOut: tokenOutAddress,
               fee: feeTier,
               recipient: deps.principal,
-              amountIn: await deps.tokens.toBaseUnits(tokenInAddress, amountIn),
+              amountIn: baseIn,
               amountOutMinimum: await deps.tokens.toBaseUnits(tokenOutAddress, minAmountOut),
             }),
           );
