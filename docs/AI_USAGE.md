@@ -9,6 +9,7 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 | ----------------------------- | ----------------------------------------------------------------------------------------- |
 | Claude Code (Claude Opus 5.5) | Planning, repository scaffolding, TypeScript and Solidity code, tests, documentation      |
 | Codex                         | Run API authentication and CORS, token bucket reporting and demo tests                    |
+| Antigravity                   | KaiVault ABI, payable execution, Hedera vault bootstrap path, unit tests and plan updates |
 | Claude (Anthropic API)        | Runtime: the Kai agent itself plans and calls tools with Claude (`apps/agent/src/agent/`) |
 
 ## Log
@@ -18,9 +19,9 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 | 2026-12-03 | Whole repository           | Scaffolded the monorepo, vendored the public ERC-8226 reference implementation, wrote `KaiToken`, the deploy script and `KaiStack.t.sol`, the shared package, the agent service (config, chain clients, mandate reader, execution pipeline, event bus, SSE API, Claude tool runner, bootstrap), unit tests and the anvil end-to-end test | Davide Pizzo        |
 | 2026-12-03 | Agent API and mandate demo | Added run authentication, exact-origin CORS, token bucket reporting, an opt-in demo bucket, and integration tests based on Roberto’s findings                                                                                                                                                                                            | Pending team review |
 | 2026-12-03 | RAMS transfer preview      | Implemented the goal-first local replay, protected HTTP endpoint, tests and integration notes based on the team flow                                                                                                                                                                                                                     | Pending team review |
-
-| 2026-12-03 | Repository migration | Codex ported the earlier backend, documented its provenance, and guarded the preview until its Foundry script is present | Pending team review |
-| 2026-12-03 | Chain architecture | Codex incorporated the team discussion and verified the documented Hedera EIP-7702 status. | Pending team review |
+| 2026-12-03 | Repository migration       | Codex ported the earlier backend, documented its provenance, and guarded the preview until its Foundry script is present                                                                                                                                                                                                                 | Pending team review |
+| 2026-12-03 | Chain architecture         | Codex incorporated the team discussion and verified the documented Hedera EIP-7702 status.                                                                                                                                                                                                                                               | Pending team review |
+| 2026-12-03 | Hedera KaiVault support    | Added `kaiVaultAbi`, EIP-7702 chain detection, `executePayable` and vault revert decoding, the `KaiVault` bootstrap path (HTS association, fee limits and `ownerCall` mandate grant), unit tests and plan updates based on Roberto's Hedera fork spike                                                                                   | Pending team review |
 
 ## Inputs
 
