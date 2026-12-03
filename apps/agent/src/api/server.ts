@@ -1,0 +1,150 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
+import { getAddress, isAddress, type Address } from 'viem';
+import { z } from 'zod';
+import type { KaiEvent } from '@kai/shared';
+import { RunBusyError, type RunManager } from '../agent/runs.ts';
+import type { MandateService } from '../chain/mandate.ts';
+import type { EventBus } from '../events/bus.ts';
+import { toJson } from '../json.ts';
+
+export interface AppStatus {
+  chainId: number;
+  agent: Address | undefined;
+  principal: Address | undefined;
+  model: string;
+  registry: Address | undefined;
+  tokens: Record<string, Address>;
+  enforcementDemo: boolean;
+  /** Why runs are disabled, when they are. */
+  disabledReason: string | undefined;
+}
+
+export interface AppDeps {
+  bus: EventBus;
+  runs: RunManager | undefined;
+  mandate: MandateService | undefined;
+  status: AppStatus;
+  corsOrigin: string;
+  /** SSE keep-alive interval. */
+  heartbeatMs?: number;
+}
+
+const runRequestSchema = z.object({
+  goal: z.string().trim().min(1).max(4000),
+});
+
+const json = (value: unknown, status = 200) =>
+  new Response(toJson(value), { status, headers: { 'content-type': 'application/json' } });
+
+export function createApp(deps: AppDeps): Hono {
+  const app = new Hono();
+  app.use('*', cors({ origin: deps.corsOrigin }));
+
+  app.get('/health', () => json({ ok: true, runsEnabled: deps.runs !== undefined, ...deps.status }));
+
+  app.get('/events', (c) => {
+    const afterId = Number(c.req.query('afterId') ?? 0);
+    const limit = c.req.query('limit') ? Number(c.req.query('limit')) : undefined;
+    return json(deps.bus.history({ afterId, runId: c.req.query('runId'), limit }));
+  });
+
+  app.get('/events/stream', (c) =>
+    streamSSE(c, async (stream) => {
+      let lastSent = Number(c.req.header('Last-Event-ID') ?? c.req.query('afterId') ?? 0);
+      const runId = c.req.query('runId');
+      const queue: KaiEvent[] = [];
+      let wake: (() => void) | undefined;
+      let open = true;
+      // Subscribe before replaying so no event falls between the replay and the live feed.
+      const unsubscribe = deps.bus.subscribe((event) => {
+        queue.push(event);
+        wake?.();
+      });
+      stream.onAbort(() => {
+        open = false;
+        unsubscribe();
+        wake?.();
+      });
+      const send = async (event: KaiEvent) => {
+        if (Number(event.id) <= lastSent || (runId !== undefined && event.runId !== runId)) {
+          return;
+        }
+        await stream.writeSSE({ id: event.id, data: toJson(event) });
+        lastSent = Number(event.id);
+      };
+      for (const event of deps.bus.history({ afterId: lastSent, runId })) {
+        await send(event);
+      }
+      while (open) {
+        const next = queue.shift();
+        if (next) {
+          await send(next);
+          continue;
+        }
+        const woke = await Promise.race([
+          new Promise<boolean>((resolve) => (wake = () => resolve(true))),
+          stream.sleep(deps.heartbeatMs ?? 15_000).then(() => false),
+        ]);
+        wake = undefined;
+        if (!woke && open) {
+          await stream.writeSSE({ event: 'ping', data: '' });
+        }
+      }
+    }),
+  );
+
+  app.post('/runs', async (c) => {
+    if (!deps.runs) {
+      return json({ error: deps.status.disabledReason ?? 'Runs are disabled.' }, 503);
+    }
+    const body = runRequestSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) {
+      return json({ error: z.prettifyError(body.error) }, 400);
+    }
+    try {
+      return json(deps.runs.start(body.data.goal), 202);
+    } catch (error) {
+      if (error instanceof RunBusyError) {
+        return json({ error: error.message, activeRunId: error.activeRunId }, 409);
+      }
+      throw error;
+    }
+  });
+
+  app.get('/runs', () => json(deps.runs?.list() ?? []));
+
+  app.get('/runs/:id', (c) => {
+    const run = deps.runs?.get(c.req.param('id'));
+    return run ? json(run) : json({ error: 'Run not found' }, 404);
+  });
+
+  app.get('/mandate', async (c) => {
+    const target = c.req.query('target');
+    const principal = c.req.query('principal') ?? deps.status.principal;
+    const agent = c.req.query('agent') ?? deps.status.agent;
+    if (!deps.mandate) {
+      return json({ error: 'No RAMS registry is configured for this chain.' }, 503);
+    }
+    if (
+      !target ||
+      !principal ||
+      !agent ||
+      ![target, principal, agent].every((value) => isAddress(value, { strict: false }))
+    ) {
+      return json({ error: 'target, principal and agent must be addresses.' }, 400);
+    }
+    return json(
+      await deps.mandate.getMandate({
+        target: getAddress(target.toLowerCase()),
+        principal: getAddress(principal.toLowerCase()),
+        agent: getAddress(agent.toLowerCase()),
+      }),
+    );
+  });
+
+  app.onError((error) => json({ error: error.message }, 500));
+
+  return app;
+}
