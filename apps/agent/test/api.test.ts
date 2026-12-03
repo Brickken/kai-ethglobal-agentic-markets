@@ -242,4 +242,36 @@ describe('agent API', () => {
     expect(await response.json()).toEqual({ error: 'Internal server error.' });
     expect(errorLog).toHaveBeenCalledTimes(1);
   });
+
+  it('rehydrates prior runs from persisted events on restart without blocking new runs', async () => {
+    const bus = new EventBus();
+    bus.publish({ kind: 'run_started', runId: 'done-1', chainId: 31337, goal: 'Rebalance', agent, principal });
+    bus.publish({ kind: 'run_completed', runId: 'done-1', chainId: 31337, summary: 'Rebalanced.' });
+    bus.publish({ kind: 'run_started', runId: 'interrupted-2', chainId: 31337, goal: 'Interrupted', agent, principal });
+
+    const runs = new RunManager({
+      runner: { run: async () => 'fresh' },
+      bus,
+      logger: createLogger('silent'),
+      identity: { agent, principal, chainId: 31337 },
+    });
+    const app = createApp({
+      bus,
+      runs,
+      mandate: undefined,
+      status,
+      corsOrigin: frontendOrigin,
+      runApiToken,
+    });
+
+    const list = (await (await app.request('/runs')).json()) as Array<{ id: string; status: string }>;
+    expect(list).toMatchObject([
+      { id: 'interrupted-2', status: 'failed', error: 'Interrupted by service restart.' },
+      { id: 'done-1', status: 'completed', summary: 'Rebalanced.' },
+    ]);
+    const started = await app.request('/runs', post('New goal after restart'));
+    expect(started.status).toBe(202);
+    const { id } = (await started.json()) as { id: string };
+    await runs.wait(id);
+  });
 });

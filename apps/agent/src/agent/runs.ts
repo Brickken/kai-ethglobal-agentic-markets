@@ -40,7 +40,40 @@ export class RunManager {
       logger: Logger;
       identity: { agent: Address; principal: Address; chainId: number };
     },
-  ) {}
+  ) {
+    this.rehydrate();
+  }
+
+  private rehydrate(): void {
+    for (const event of this.deps.bus.history()) {
+      if (!event.runId) {
+        continue;
+      }
+      if (event.kind === 'run_started') {
+        this.runs.set(event.runId, {
+          id: event.runId,
+          goal: event.goal,
+          status: 'running',
+          startedAt: event.ts,
+        });
+      } else if (event.kind === 'run_completed') {
+        const existing = this.runs.get(event.runId);
+        if (existing) {
+          Object.assign(existing, { status: 'completed', summary: event.summary, finishedAt: event.ts });
+        }
+      } else if (event.kind === 'run_failed') {
+        const existing = this.runs.get(event.runId);
+        if (existing) {
+          Object.assign(existing, { status: 'failed', error: event.error, finishedAt: event.ts });
+        }
+      }
+    }
+    for (const record of this.runs.values()) {
+      if (record.status === 'running') {
+        Object.assign(record, { status: 'failed', error: 'Interrupted by service restart.' });
+      }
+    }
+  }
 
   start(goal: string): RunRecord {
     if (this.active) {
