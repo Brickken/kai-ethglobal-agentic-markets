@@ -2,7 +2,7 @@ import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
 import { formatUnits, getAddress, isAddress, type Address } from 'viem';
 import { z } from 'zod';
-import { mandateReasonDescriptions, mandateReasons, type MandateReason } from '@kai/shared';
+import { mandateReasonDescriptions, mandateReasons, UNLIMITED_CAPACITY, type MandateReason } from '@kai/shared';
 import { prepareApprove, prepareTransfer } from '../actions/erc20.ts';
 import type { PreparedCall } from '../actions/types.ts';
 import { prepareExactInputSingle } from '../actions/uniswapV3.ts';
@@ -78,7 +78,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
       name: 'get_mandate',
       description:
         'Read the ERC-8226 mandate the principal granted this agent for one target contract (a token or a venue): ' +
-        'enabled actions with their parameter constraints, limits with used and remaining amounts, validity, ' +
+        'enabled actions, parameter constraints, spending limits and their token bucket, validity, ' +
         'freeze and revoke status.',
       inputSchema: z.object({ target: z.string().describe('Token symbol, or the address of the target contract') }),
       run: tracked('get_mandate', async ({ target }) => {
@@ -88,12 +88,17 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
           view.limits.map(async (limit) => {
             const info = await deps.tokens.info(limit.asset);
             const units = (value: bigint) => formatUnits(value, info.decimals);
+            const unlimited = limit.capacity === UNLIMITED_CAPACITY;
             return {
               asset: `${info.symbol} (${limit.asset})`,
               direction: limit.direction,
               maxPerTransaction: units(limit.maxTransactionValue),
               maxCumulative: units(limit.maxCumulativeValue),
               usedSoFar: units(limit.cumulativeUsed),
+              capacity: unlimited ? null : units(limit.capacity),
+              available: unlimited ? null : units(limit.available),
+              refillAmount: units(limit.refillAmount),
+              refillPeriod: limit.refillPeriod,
             };
           }),
         );
