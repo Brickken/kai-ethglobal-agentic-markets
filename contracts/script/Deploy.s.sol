@@ -9,7 +9,7 @@ import {ComplianceProvider} from "../src/rams/ComplianceProvider.sol";
 
 /// @notice Deploys the RAMS stack with the PRIVATE_KEY_DEPLOYER_<chain> key. The deployer becomes the AgentMandate
 ///         admin and the ComplianceProvider operator.
-/// @dev Sepolia: forge script script/Deploy.s.sol --rpc-url ethereum_sepolia --broadcast
+/// @dev Sepolia: forge script script/Deploy.s.sol --rpc-url ethereum_sepolia --broadcast --slow --skip-simulation
 ///      Hedera:  forge script script/Deploy.s.sol --rpc-url hedera_test --broadcast --slow
 contract Deploy is Script {
     function run()
