@@ -66,11 +66,11 @@ export async function replayTransfers(preview: TransferPreview, options: ReplayO
       'run(bytes)',
       data,
       '--json',
-      ...(fork ? ['--fork-block-number', fork.blockNumber] : []),
+      ...(fork ? ['--rpc-url', 'kai_preview', '--fork-block-number', fork.blockNumber, '--no-storage-caching'] : []),
     ],
     {
       cwd: options.contractsDir,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, ETH_RPC_URL: options.ethereumRpcUrl },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, SIM_ETHEREUM_RPC_URL: options.ethereumRpcUrl },
       timeout: 45_000,
       maxBuffer: 1024 * 1024,
     },
