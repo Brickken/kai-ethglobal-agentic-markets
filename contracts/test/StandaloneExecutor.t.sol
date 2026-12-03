@@ -104,6 +104,7 @@ contract StandaloneExecutorTest is Test {
     function test_FactoryCreatesOneExecutorPerPrincipal() public {
         assertTrue(agentMandate.hasRole(agentMandate.RECORDER_ROLE(), address(executor)));
         assertEq(executor.principal(), principal);
+        assertEq(factory.executorOf(principal), address(executor));
         vm.expectRevert();
         factory.create(principal);
     }

@@ -1,5 +1,9 @@
 {
-  "agentExecutor": "0x9fd1Ea57A9927bc70977454A18523eC99C8a4940",
-  "agentMandate": "0xF0B0355C3E865DBe537d91fCd50751D920F0668A",
-  "complianceProvider": "0xDbE6b7d5C1586964E5AE0083AFe09c1f37C9462d"
+  "agentExecutor": "0x6e8A2eC68Cd71c3a6B1FE14510B3e187a134b84E",
+  "agentMandate": "0x17EceE568f267dB03d18991d51e6A786c7Eb9667",
+  "chainId": 296,
+  "complianceProvider": "0x5a8210f6a4719f92bd4209B5d0605b95C22CB6E6",
+  "deployedAtBlock": 43895664,
+  "deployer": "0xB610470ae0fEa78A1B27cD3F0D4011eb5361fAf1",
+  "standaloneExecutorFactory": "0xB7eD34F2d8AdcFa11A3C01CC9bEC8e2587A15496"
 }
