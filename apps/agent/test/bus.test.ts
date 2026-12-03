@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -36,5 +36,18 @@ describe('EventBus', () => {
     const second = new EventBus(new JsonlEventStore(path));
     expect(second.history()).toHaveLength(1);
     expect(second.publish({ kind: 'thought', text: 'next' }).id).toBe('2');
+  });
+
+  it('ignores truncated or corrupted trailing lines in events.jsonl on startup', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kai-bus-'));
+    dirs.push(dir);
+    const path = join(dir, 'events.jsonl');
+    const first = new EventBus(new JsonlEventStore(path));
+    first.publish({ kind: 'thought', text: 'good-1' });
+    appendFileSync(path, '{"id":"2","kind":"thought","text":"trun');
+    const second = new EventBus(new JsonlEventStore(path));
+    expect(second.history()).toHaveLength(1);
+    expect(second.history()[0]?.id).toBe('1');
+    expect(second.publish({ kind: 'thought', text: 'good-2' }).id).toBe('2');
   });
 });

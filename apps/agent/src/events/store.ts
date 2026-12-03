@@ -32,8 +32,12 @@ export class JsonlEventStore implements EventStore {
       .split('\n')
       .filter((line) => line.trim() !== '')
       .flatMap((line) => {
-        const parsed = kaiEventSchema.safeParse(JSON.parse(line));
-        return parsed.success ? [parsed.data] : [];
+        try {
+          const parsed = kaiEventSchema.safeParse(JSON.parse(line));
+          return parsed.success ? [parsed.data] : [];
+        } catch {
+          return [];
+        }
       });
   }
 
