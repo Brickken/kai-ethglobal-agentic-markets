@@ -88,6 +88,7 @@ const app = createApp({
   bus,
   runs,
   mandate,
+  logger,
   corsOrigin: config.corsOrigin,
   ...(existsSync(resolve(contractsDir, 'script', 'ReplayTransfers.s.sol'))
     ? {

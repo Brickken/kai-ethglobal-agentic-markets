@@ -11,6 +11,7 @@ import { RunBusyError, type RunManager } from '../agent/runs.ts';
 import type { MandateService } from '../chain/mandate.ts';
 import type { EventBus } from '../events/bus.ts';
 import { toJson } from '../json.ts';
+import type { Logger } from '../logger.ts';
 
 export interface AppStatus {
   chainId: number;
@@ -30,6 +31,7 @@ export interface AppDeps {
   mandate: MandateService | undefined;
   status: AppStatus;
   corsOrigin: string;
+  logger?: Logger;
   runApiToken?: string;
   replayTransfers?: (preview: TransferPreview) => Promise<TransferTimeline>;
   /** SSE keep-alive interval. */
@@ -44,6 +46,25 @@ const json = (value: unknown, status = 200) =>
   new Response(toJson(value), { status, headers: { 'content-type': 'application/json' } });
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest();
+
+const parseNonNegativeInt = (raw: string | undefined): number => {
+  if (!raw || !/^\d+$/.test(raw.trim())) {
+    return 0;
+  }
+  const value = Number(raw.trim());
+  return Number.isSafeInteger(value) ? value : 0;
+};
+
+const parsePositiveInt = (raw: string | undefined): { ok: true; value: number | undefined } | { ok: false } => {
+  if (raw === undefined || raw === '') {
+    return { ok: true, value: undefined };
+  }
+  if (!/^\d+$/.test(raw.trim())) {
+    return { ok: false };
+  }
+  const value = Number(raw.trim());
+  return Number.isSafeInteger(value) && value > 0 ? { ok: true, value } : { ok: false };
+};
 
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
@@ -76,14 +97,17 @@ export function createApp(deps: AppDeps): Hono {
   );
 
   app.get('/events', (c) => {
-    const afterId = Number(c.req.query('afterId') ?? 0);
-    const limit = c.req.query('limit') ? Number(c.req.query('limit')) : undefined;
-    return json(deps.bus.history({ afterId, runId: c.req.query('runId'), limit }));
+    const afterId = parseNonNegativeInt(c.req.query('afterId'));
+    const limit = parsePositiveInt(c.req.query('limit'));
+    if (!limit.ok) {
+      return json({ error: 'limit must be a positive integer.' }, 400);
+    }
+    return json(deps.bus.history({ afterId, runId: c.req.query('runId'), limit: limit.value }));
   });
 
   app.get('/events/stream', (c) =>
     streamSSE(c, async (stream) => {
-      let lastSent = Number(c.req.header('Last-Event-ID') ?? c.req.query('afterId') ?? 0);
+      let lastSent = parseNonNegativeInt(c.req.header('Last-Event-ID') ?? c.req.query('afterId'));
       const runId = c.req.query('runId');
       const queue: KaiEvent[] = [];
       let wake: (() => void) | undefined;
@@ -196,7 +220,10 @@ export function createApp(deps: AppDeps): Hono {
     );
   });
 
-  app.onError((error) => json({ error: error.message }, 500));
+  app.onError((error, c) => {
+    deps.logger?.error({ err: error, method: c.req.method, path: c.req.path }, 'unhandled request error');
+    return json({ error: 'Internal server error.' }, 500);
+  });
 
   return app;
 }

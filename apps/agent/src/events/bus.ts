@@ -43,10 +43,17 @@ export class EventBus {
   }
 
   history(query: HistoryQuery = {}): KaiEvent[] {
-    const afterId = query.afterId ?? 0;
+    const rawAfterId = query.afterId ?? 0;
+    const afterId = Number.isFinite(rawAfterId) && rawAfterId > 0 ? Math.floor(rawAfterId) : 0;
     const matching = this.events.filter(
       (event) => Number(event.id) > afterId && (query.runId === undefined || event.runId === query.runId),
     );
-    return query.limit === undefined ? matching : matching.slice(-query.limit);
+    if (query.limit === undefined) {
+      return matching;
+    }
+    if (!Number.isFinite(query.limit) || query.limit <= 0) {
+      return [];
+    }
+    return matching.slice(-Math.floor(query.limit));
   }
 }

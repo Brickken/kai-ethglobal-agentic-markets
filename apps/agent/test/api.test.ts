@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp, type AppDeps, type AppStatus } from '../src/api/server.ts';
 import { RunManager, type GoalRunner } from '../src/agent/runs.ts';
+import type { MandateService } from '../src/chain/mandate.ts';
 import { EventBus } from '../src/events/bus.ts';
-import { createLogger } from '../src/logger.ts';
+import { createLogger, type Logger } from '../src/logger.ts';
 
 const frontendOrigin = 'http://localhost:3000';
 const runApiToken = 'test-fixture-token-for-local-api-only';
@@ -186,5 +187,59 @@ describe('agent API', () => {
     expect(text).toContain('id: 2');
     expect(text).toContain('"second"');
     expect(text).toContain('"live"');
+  });
+
+  it('guards /events and SSE replay against invalid afterId, Last-Event-ID and limit values', async () => {
+    const { app, bus } = setup({ run: async () => 'ok' });
+    bus.publish({ kind: 'thought', text: 'one' });
+    bus.publish({ kind: 'thought', text: 'two' });
+
+    expect((await app.request('/events?limit=0')).status).toBe(400);
+    expect((await app.request('/events?limit=-2')).status).toBe(400);
+    expect((await app.request('/events?limit=abc')).status).toBe(400);
+
+    const invalidAfter = await app.request('/events?afterId=abc&limit=1');
+    expect(invalidAfter.status).toBe(200);
+    expect(await invalidAfter.json()).toMatchObject([{ id: '2', text: 'two' }]);
+
+    const controller = new AbortController();
+    const response = await app.request('/events/stream', {
+      headers: { 'Last-Event-ID': 'not-a-number' },
+      signal: controller.signal,
+    });
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('"two"')) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value);
+    }
+    controller.abort();
+    expect(text).toContain('"one"');
+    expect(text).toContain('"two"');
+  });
+
+  it('logs unhandled errors server-side and returns a generic 500 response', async () => {
+    const errorLog = vi.fn();
+    const logger = { error: errorLog } as unknown as Logger;
+    const mandate = {
+      getMandate: vi.fn(async () => {
+        throw new Error('HTTP request failed: https://rpc.example/v2/secret-api-key');
+      }),
+    } as unknown as MandateService;
+    const app = createApp({
+      bus: new EventBus(),
+      runs: undefined,
+      mandate,
+      logger,
+      status,
+      corsOrigin: frontendOrigin,
+    });
+
+    const response = await app.request(`/mandate?target=${agent}`);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Internal server error.' });
+    expect(errorLog).toHaveBeenCalledTimes(1);
   });
 });

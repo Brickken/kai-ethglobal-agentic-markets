@@ -50,4 +50,15 @@ describe('EventBus', () => {
     expect(second.history()[0]?.id).toBe('1');
     expect(second.publish({ kind: 'thought', text: 'good-2' }).id).toBe('2');
   });
+
+  it('guards history against non-positive or NaN limits and afterId values', () => {
+    const bus = new EventBus();
+    bus.publish({ kind: 'thought', text: 'one' });
+    bus.publish({ kind: 'thought', text: 'two' });
+    expect(bus.history({ limit: 0 })).toEqual([]);
+    expect(bus.history({ limit: -3 })).toEqual([]);
+    expect(bus.history({ limit: Number.NaN })).toEqual([]);
+    expect(bus.history({ afterId: Number.NaN }).map((event) => event.id)).toEqual(['1', '2']);
+    expect(bus.history({ afterId: -5 }).map((event) => event.id)).toEqual(['1', '2']);
+  });
 });
