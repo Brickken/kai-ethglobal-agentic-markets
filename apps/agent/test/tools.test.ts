@@ -35,6 +35,7 @@ function makeTools() {
       chainId: 31337,
       agent: AGENT,
       principal: PRINCIPAL,
+      executor: PRINCIPAL,
       mandate: {} as MandateService,
       execution: { execute } as unknown as ExecutionService,
       tokens,

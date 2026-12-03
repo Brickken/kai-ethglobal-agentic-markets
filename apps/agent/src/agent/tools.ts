@@ -16,6 +16,8 @@ export interface ToolDeps {
   chainId: number;
   agent: Address;
   principal: Address;
+  /** The account that holds the funds and runs the calls: the principal's EOA, or its StandaloneExecutor. */
+  executor: Address;
   mandate: MandateService;
   execution: ExecutionService;
   tokens: TokenService;
@@ -75,7 +77,10 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
     };
   };
   const execute = async (call: PreparedCall) =>
-    describeResult(call, await deps.execution.execute(call, { principal: deps.principal, runId }));
+    describeResult(
+      call,
+      await deps.execution.execute(call, { principal: deps.principal, executor: deps.executor, runId }),
+    );
 
   const tools: BetaRunnableTool[] = [
     betaZodTool({
@@ -111,13 +116,13 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
     }),
     betaZodTool({
       name: 'get_balances',
-      description: "Read the principal account's balance of every known token.",
+      description: "Read the executor account's balance of every known token: the funds the agent can act on.",
       inputSchema: z.object({}),
       run: tracked('get_balances', async () => {
         const balances = await Promise.all(
           Object.values(deps.tokens.known).map(async (token) => ({
             token,
-            balance: await deps.tokens.format(token, await deps.tokens.balanceOf(token, deps.principal)),
+            balance: await deps.tokens.format(token, await deps.tokens.balanceOf(token, deps.executor)),
           })),
         );
         return toJson(balances);
@@ -163,7 +168,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
         name: 'swap_exact_input',
         description:
           'Swap an exact amount of one token for another on Uniswap v3 (SwapRouter02 exactInputSingle), through ' +
-          "the mandate. The output goes to the principal's account. The router needs an approval first.",
+          'the mandate. The output goes to the executor account. The router needs an approval first.',
         inputSchema: z.object({
           tokenIn: tokenSchema,
           tokenOut: tokenSchema,
@@ -189,7 +194,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
               tokenIn: tokenInAddress,
               tokenOut: tokenOutAddress,
               fee: feeTier,
-              recipient: deps.principal,
+              recipient: deps.executor,
               amountIn: baseIn,
               amountOutMinimum: await deps.tokens.toBaseUnits(tokenOutAddress, minAmountOut),
             }),

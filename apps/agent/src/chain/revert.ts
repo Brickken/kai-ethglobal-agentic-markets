@@ -1,5 +1,5 @@
 import { BaseError, ContractFunctionRevertedError, decodeErrorResult, type Hex } from 'viem';
-import { agentMandateAbi, kaiVaultAbi, mandateReasonFromIndex } from '@kai/shared';
+import { agentMandateAbi, mandateReasonFromIndex, standaloneExecutorAbi } from '@kai/shared';
 
 type MandateAbiItem = (typeof agentMandateAbi)[number];
 
@@ -8,11 +8,11 @@ const mandateErrors = agentMandateAbi.filter(
 );
 
 /**
- * ABI for calling execute or executePayable on a principal account (either an EIP-7702 delegated AgentExecutor
- * or a KaiVault contract account). Includes the registry's errors because MandateBlocked bubbles up from
- * recordExecution through the executor.
+ * ABI for calling execute on the executor: the principal's EOA delegated to the AgentExecutor with EIP-7702, or the
+ * principal's StandaloneExecutor. Both share execute and its errors. Includes the registry's errors because
+ * MandateBlocked bubbles up from recordExecution through the executor.
  */
-export const accountExecutionAbi = [...kaiVaultAbi, ...mandateErrors];
+export const accountExecutionAbi = [...standaloneExecutorAbi, ...mandateErrors];
 
 function reasonFromError(errorName: string | undefined, args: readonly unknown[] | undefined): string | undefined {
   if (errorName === 'CannotExecute') {
@@ -23,18 +23,6 @@ function reasonFromError(errorName: string | undefined, args: readonly unknown[]
   }
   if (errorName === 'CallFailed') {
     return 'CALL_FAILED';
-  }
-  if (errorName === 'FeeOverCap') {
-    return 'FEE_OVER_CAP';
-  }
-  if (errorName === 'FeeOverBudget') {
-    return 'FEE_OVER_BUDGET';
-  }
-  if (errorName === 'NotOwner') {
-    return 'NOT_OWNER';
-  }
-  if (errorName === 'OwnerCallFailed') {
-    return 'OWNER_CALL_FAILED';
   }
   return errorName;
 }

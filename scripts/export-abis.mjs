@@ -13,7 +13,8 @@ const contracts = [
   { artifact: 'AgentMandate.sol/AgentMandate.json', name: 'agentMandateAbi' },
   { artifact: 'AgentExecutor.sol/AgentExecutor.json', name: 'agentExecutorAbi' },
   { artifact: 'ComplianceProvider.sol/ComplianceProvider.json', name: 'complianceProviderAbi' },
-  { artifact: 'KaiToken.sol/KaiToken.json', name: 'kaiTokenAbi' },
+  { artifact: 'StandaloneExecutor.sol/StandaloneExecutor.json', name: 'standaloneExecutorAbi' },
+  { artifact: 'StandaloneExecutorFactory.sol/StandaloneExecutorFactory.json', name: 'standaloneExecutorFactoryAbi' },
 ];
 
 mkdirSync(targetDir, { recursive: true });
