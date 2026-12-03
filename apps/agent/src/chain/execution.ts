@@ -17,8 +17,9 @@ export type ExecutionResult =
 const ENFORCEMENT_DEMO_GAS = 600_000n;
 
 /**
- * Runs a prepared call through the principal's account (EIP-7702 delegated to the RAMS AgentExecutor):
- * preflight canExecute, eth_call simulation, then the transaction. Every step is published on the event bus.
+ * Runs a prepared call through the principal's account (an EIP-7702 delegated AgentExecutor or a KaiVault contract):
+ * preflight canExecute, eth_call simulation, then the transaction. Calls with a non-zero native value use
+ * KaiVault.executePayable; zero-value calls use execute. Every step is published on the event bus.
  * Calls are sequential: the agent waits for each receipt before the next send (one in-flight transaction).
  */
 export class ExecutionService {
@@ -47,6 +48,7 @@ export class ExecutionService {
       bus.publish({ kind: 'tx_blocked', ...common, stage, reason, ...(hash ? { hash } : {}) });
       return { status: 'blocked', stage, reason, hash };
     };
+    const nativeValue = call.value && call.value > 0n ? call.value : undefined;
 
     if (!enforcementDemo) {
       const check = await mandate.canExecute({
@@ -61,25 +63,27 @@ export class ExecutionService {
         return blocked('preflight', check.reason);
       }
       try {
-        await publicClient.simulateContract({
-          address: context.principal,
-          abi: accountExecutionAbi,
-          functionName: 'execute',
-          args: [call.target, call.data],
-          account: agent,
-        });
+        await this.simulateCall(call, context.principal, nativeValue);
       } catch (error) {
         return blocked('simulation', describeRevert(error));
       }
     }
 
-    const hash = await walletClient.writeContract({
-      address: context.principal,
-      abi: accountExecutionAbi,
-      functionName: 'execute',
-      args: [call.target, call.data],
-      ...(enforcementDemo ? { gas: ENFORCEMENT_DEMO_GAS } : {}),
-    });
+    const hash = nativeValue
+      ? await walletClient.writeContract({
+          address: context.principal,
+          abi: accountExecutionAbi,
+          functionName: 'executePayable',
+          args: [call.target, call.data, nativeValue],
+          ...(enforcementDemo ? { gas: ENFORCEMENT_DEMO_GAS } : {}),
+        })
+      : await walletClient.writeContract({
+          address: context.principal,
+          abi: accountExecutionAbi,
+          functionName: 'execute',
+          args: [call.target, call.data],
+          ...(enforcementDemo ? { gas: ENFORCEMENT_DEMO_GAS } : {}),
+        });
     const explorerUrl = txExplorerUrl(chainId, hash);
     bus.publish({ kind: 'tx_submitted', ...common, hash, ...(explorerUrl ? { explorerUrl } : {}) });
 
@@ -99,18 +103,40 @@ export class ExecutionService {
     return { status: 'executed', hash, blockNumber: receipt.blockNumber.toString(), explorerUrl };
   }
 
-  /** Replays a reverted call with eth_call on the parent block to recover the revert reason. */
-  private async explainRevert(call: PreparedCall, principal: Address, blockNumber: bigint): Promise<string> {
+  private async simulateCall(
+    call: PreparedCall,
+    principal: Address,
+    nativeValue: bigint | undefined,
+    blockNumber?: bigint,
+  ): Promise<void> {
     const { agent, publicClient } = this.deps.chain;
-    try {
+    const extra = blockNumber !== undefined ? { blockNumber } : {};
+    if (nativeValue) {
       await publicClient.simulateContract({
         address: principal,
         abi: accountExecutionAbi,
-        functionName: 'execute',
-        args: [call.target, call.data],
+        functionName: 'executePayable',
+        args: [call.target, call.data, nativeValue],
         account: agent,
-        blockNumber: blockNumber - 1n,
+        ...extra,
       });
+      return;
+    }
+    await publicClient.simulateContract({
+      address: principal,
+      abi: accountExecutionAbi,
+      functionName: 'execute',
+      args: [call.target, call.data],
+      account: agent,
+      ...extra,
+    });
+  }
+
+  /** Replays a reverted call with eth_call on the parent block to recover the revert reason. */
+  private async explainRevert(call: PreparedCall, principal: Address, blockNumber: bigint): Promise<string> {
+    const nativeValue = call.value && call.value > 0n ? call.value : undefined;
+    try {
+      await this.simulateCall(call, principal, nativeValue, blockNumber - 1n);
       return 'REVERTED';
     } catch (error) {
       return describeRevert(error);

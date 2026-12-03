@@ -5,6 +5,8 @@ import type { Flow } from '../chain/mandate.ts';
 export interface PreparedCall {
   target: Address;
   data: Hex;
+  /** Optional native value forwarded through KaiVault.executePayable for fee-charging targets (e.g. SaucerSwap LP). */
+  value?: bigint | undefined;
   /** Expected flows, used for the canExecute preflight. The executor measures the real ones on-chain. */
   flows: Flow[];
   description: string;
