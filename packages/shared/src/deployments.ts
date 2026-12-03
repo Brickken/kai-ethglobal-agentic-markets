@@ -9,6 +9,8 @@ export const deploymentSchema = z.object({
   complianceProvider: addressSchema,
   agentMandate: addressSchema,
   agentExecutor: addressSchema,
+  /** Optional KaiVault contract principal for chains where EIP-7702 is disabled (such as Hedera Testnet). */
+  kaiVault: addressSchema.optional(),
   deployedAtBlock: z.number().int(),
   tokens: z.record(z.string(), addressSchema),
 });

@@ -3,9 +3,12 @@ import { toFunctionSelector } from 'viem';
 import {
   actionLabel,
   addressWord,
+  deploymentSchema,
   kaiEventSchema,
+  kaiVaultAbi,
   mandateReasonFromIndex,
   selectorOf,
+  supportsEip7702,
   txExplorerUrl,
   uintWord,
 } from '../src/index';
@@ -35,6 +38,32 @@ describe('mandate helpers', () => {
     expect(txExplorerUrl(11155111, hash)).toBe(`https://sepolia.etherscan.io/tx/${hash}`);
     expect(txExplorerUrl(296, hash)).toBe(`https://hashscan.io/testnet/tx/${hash}`);
     expect(txExplorerUrl(31337, hash)).toBeUndefined();
+  });
+
+  it('marks Hedera Testnet as non-EIP-7702 and Ethereum chains as EIP-7702 capable', () => {
+    expect(supportsEip7702(296)).toBe(false);
+    expect(supportsEip7702(11155111)).toBe(true);
+    expect(supportsEip7702(31337)).toBe(true);
+  });
+
+  it('accepts deployments with or without a KaiVault address and exposes vault ABI entries', () => {
+    const base = {
+      chainId: 296,
+      deployer: '0x0000000000000000000000000000000000000001',
+      enforcer: '0x0000000000000000000000000000000000000002',
+      complianceProvider: '0x0000000000000000000000000000000000000003',
+      agentMandate: '0x0000000000000000000000000000000000000004',
+      agentExecutor: '0x0000000000000000000000000000000000000005',
+      deployedAtBlock: 100,
+      tokens: {},
+    };
+    expect(deploymentSchema.parse(base).kaiVault).toBeUndefined();
+    expect(deploymentSchema.parse({ ...base, kaiVault: '0x0000000000000000000000000000000000000006' }).kaiVault).toBe(
+      '0x0000000000000000000000000000000000000006',
+    );
+    const names = kaiVaultAbi.filter((item) => 'name' in item).map((item) => item.name);
+    expect(names).toEqual(expect.arrayContaining(['execute', 'executePayable', 'ownerCall', 'setFeeLimits']));
+    expect(names).toEqual(expect.arrayContaining(['FeeOverCap', 'FeeOverBudget', 'NotOwner', 'OwnerCallFailed']));
   });
 });
 
