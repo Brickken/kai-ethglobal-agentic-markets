@@ -1,0 +1,27 @@
+# AI usage disclosure
+
+ETHGlobal asks teams to say where AI tools were used and to include the specs, prompts and plans behind the work.
+Keep this file current: add a row whenever AI writes or substantially edits a part of the repository.
+
+## Tools
+
+| Tool                          | Used for                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| Claude Code (Claude Opus 5.5) | Planning, repository scaffolding, TypeScript and Solidity code, tests, documentation      |
+| Codex                         | Run API authentication and CORS, token bucket reporting and demo tests                    |
+| Claude (Anthropic API)        | Runtime: the Kai agent itself plans and calls tools with Claude (`apps/agent/src/agent/`) |
+
+## Log
+
+| Date       | Area                       | What AI did                                                                                                                                                                                                                                                                                                                              | Human review        |
+| ---------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 2026-12-03 | Whole repository           | Scaffolded the monorepo, vendored the public ERC-8226 reference implementation, wrote `KaiToken`, the deploy script and `KaiStack.t.sol`, the shared package, the agent service (config, chain clients, mandate reader, execution pipeline, event bus, SSE API, Claude tool runner, bootstrap), unit tests and the anvil end-to-end test | Davide Pizzo        |
+| 2026-12-03 | Agent API and mandate demo | Added run authentication, exact-origin CORS, token bucket reporting, an opt-in demo bucket, and integration tests based on Roberto’s findings                                                                                                                                                                                            | Pending team review |
+| 2026-12-03 | RAMS transfer preview      | Implemented the goal-first local replay, protected HTTP endpoint, tests and integration notes based on the team flow                                                                                                                                                                                                                     | Pending team review |
+
+## Inputs
+
+- The plan the team agreed: [`docs/PLAN.md`](PLAN.md).
+- The ERC-8226 specification and reference implementation (see
+  [`contracts/vendor/erc-8226/PROVENANCE.md`](../contracts/vendor/erc-8226/PROVENANCE.md)).
+- The agent's system prompt is in [`apps/agent/src/agent/prompt.ts`](../apps/agent/src/agent/prompt.ts).
