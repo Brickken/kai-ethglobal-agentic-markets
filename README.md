@@ -14,18 +14,18 @@ Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and ow
 
 ## How it works
 
-1. **Mandate.** On EIP-7702 chains the principal's EOA delegates to the RAMS `AgentExecutor`; on chains where EIP-7702
-   is disabled (Hedera Testnet), a `KaiVault` contract holds the funds and acts as the principal. The principal then
-   grants the agent a mandate per target contract: enabled actions (function selectors), constraints on calldata words
-   (for example "recipient equals the treasury"), and limits per asset and direction.
+1. **Mandate.** The principal is always its own EOA. On EIP-7702 chains the EOA delegates to the RAMS `AgentExecutor`
+   and keeps its funds. On chains where EIP-7702 is disabled (Hedera Testnet), the `StandaloneExecutorFactory` creates
+   the principal's `StandaloneExecutor`, which the principal funds. The principal then grants the agent a mandate per
+   target contract: enabled actions (function selectors), constraints on calldata words (for example "recipient equals
+   the treasury"), and limits per asset and direction.
 2. **Goal.** `POST /runs` gives the agent a goal in plain language. Claude reads the mandate and balances with tools
    and decides what to do.
 3. **Execution.** Each action runs through `ExecutionService`:
    - **preflight:** `canExecute` on the registry, with the expected flows;
-   - **simulation:** `eth_call` of `execute(target, data)` (or `executePayable(target, data, value)` for fee-charging
-     targets on `KaiVault`) on the principal account;
-   - **send:** the agent signs the call, waits for the receipt, and decodes any revert into a mandate or vault fee
-     reason.
+   - **simulation:** `eth_call` of `execute(target, data)` on the executor (the principal's EOA, or its
+     `StandaloneExecutor`);
+   - **send:** the agent signs the call, waits for the receipt, and decodes any revert into a mandate reason.
 4. **Events.** Every step is published on the event bus, appended to a JSON Lines audit log, and streamed to the
    dashboard on `GET /events/stream`.
 
@@ -36,7 +36,7 @@ reverts on-chain. This mode is for recording the enforcement scene.
 
 | Path               | Contents                                                                                            |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
-| `contracts/`       | Contracts and deployer are owned by the contracts PR. The existing ABIs are integration snapshots.  |
+| `contracts/`       | ERC-8226 RAMS contracts, `StandaloneExecutor` and factory, deploy script, deployed addresses        |
 | `packages/sim/`    | Request validation and the Forge adapter for the goal-first transfer preview.                       |
 | `packages/shared/` | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
 | `apps/agent/`      | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
@@ -62,24 +62,27 @@ pnpm dev                    # agent service with reload
 
 ## Run it locally on anvil
 
-The contract-dependent instructions below describe the earlier demo stack. The contracts PR must land before running
-`pnpm contracts:test`, `KAI_E2E=1 pnpm test`, or the bootstrap against the new repository. Verify the deployment
-manifest and regenerate the ABI snapshots against that PR. The Forge preview also needs
-`contracts/script/ReplayTransfers.s.sol` and the `kai_preview` RPC alias in `contracts/foundry.toml`.
+Contract tests: `cd contracts && forge test`. On-chain end-to-end test: `KAI_E2E=1 pnpm --filter @kai/agent test`.
+The Forge preview also needs `contracts/script/ReplayTransfers.s.sol` and the `kai_preview` RPC alias in
+`contracts/foundry.toml`.
 
 1. Start a chain: `anvil --hardfork prague`. It prints ten funded development keys.
-2. Deploy: `cd contracts && DEPLOYER_PRIVATE_KEY=<anvil key 0> pnpm deploy:local`. This writes
-   `contracts/deployments/31337.json`.
+2. Deploy from `contracts/`: `PRIVATE_KEY_DEPLOYER_ANVIL=<anvil key 0> forge script script/Deploy.s.sol --rpc-url
+http://127.0.0.1:8545 --broadcast --slow`. This writes `contracts/deployments/31337.json`. Deploy a demo token with
+   `forge create lib/openzeppelin-contracts/contracts/mocks/token/ERC20Mock.sol:ERC20Mock --rpc-url
+http://127.0.0.1:8545 --private-key <anvil key 0> --broadcast`, mint some to the principal (key 1) with
+   `cast send <token> 'mint(address,uint256)' <principal> 10000000000000000000000 --private-key <anvil key 0>`, and add
+   `"tokens": { "DEMO": "<token>" }` to `31337.json` so the agent knows its symbol.
 3. Configure: `cp apps/agent/.env.example apps/agent/.env`, then set `KAI_CHAIN_ID=31337`,
    `KAI_RPC_URL=http://127.0.0.1:8545`, `DEPLOYER_PRIVATE_KEY` (key 0), `PRINCIPAL_PRIVATE_KEY` (key 1),
    `AGENT_PRIVATE_KEY` (key 2), `TREASURY_ADDRESS`, and `ANTHROPIC_API_KEY`.
    Generate `KAI_RUN_API_TOKEN` with `openssl rand -hex 32`.
-4. Prepare the principal: `pnpm --filter @kai/agent bootstrap`. It grants the compliance record, mints demo tokens,
-   delegates the principal with EIP-7702 and grants a kUSDC mandate (treasury only, 1,000 per transaction, 5,000 in
-   total). Copy the printed `PRINCIPAL_ADDRESS` into `.env`. Set `KAI_BOOTSTRAP_RATE_LIMIT_DEMO=true` before
-   bootstrapping to start with a 500 kUSDC bucket that refills by 100 kUSDC per hour. With a fresh demo mandate,
-   transfer 100 kUSDC to the treasury, then attempt 450 kUSDC. The second transfer is blocked with `RATE_LIMITED`
-   until enough capacity refills. Bootstrap leaves existing active mandates in place.
+4. Prepare the principal: set `KAI_DEMO_TOKEN` to the token, then run `pnpm --filter @kai/agent bootstrap`. It grants
+   the compliance record, delegates the principal with EIP-7702 and grants a transfer mandate on the token (treasury
+   only, 1,000 per transaction, 5,000 in total). Copy the printed `PRINCIPAL_ADDRESS` into `.env`. Set
+   `KAI_BOOTSTRAP_RATE_LIMIT_DEMO=true` before bootstrapping to start with a bucket of 500 tokens that refills by 100
+   per hour. With a fresh demo mandate, transfer 100 to the treasury, then attempt 450. The second transfer is blocked
+   with `RATE_LIMITED` until enough capacity refills. Bootstrap leaves existing active mandates in place.
 5. Start the service: `pnpm dev`, then:
 
 ```bash
@@ -88,12 +91,13 @@ curl -N http://127.0.0.1:8787/events/stream
 
 ```bash
 export KAI_RUN_API_TOKEN='<token-from-agent-env>'
-curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_TOKEN" -H 'content-type: application/json' -d '{"goal":"Send 250 kUSDC to the treasury, then try to send 2000."}'
+curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_TOKEN" -H 'content-type: application/json' -d '{"goal":"Send 250 DEMO to the treasury, then try to send 2000."}'
 ```
 
 For the Ethereum demo, use the local RPC of the Anvil fork for the deploy and agent runtime. The Hedera demo targets
-Hedera Testnet through `KaiVault` (set `PRINCIPAL_ADDRESS` to the deployed vault, and pass `KAI_VAULT_ADDRESS` when
-running the bootstrap CLI). See the [integration plan](docs/PLAN.md#integration-status).
+Hedera Testnet: keep `PRINCIPAL_ADDRESS` set to the principal's EOA, set `KAI_DEMO_TOKEN` to an HTS token the principal
+holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`. See the
+[integration plan](docs/PLAN.md#integration-status).
 
 ## Web app (`apps/web`)
 
