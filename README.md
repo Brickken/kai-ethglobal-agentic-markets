@@ -14,15 +14,18 @@ Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and ow
 
 ## How it works
 
-1. **Mandate.** The principal's EOA delegates to the RAMS `AgentExecutor` with EIP-7702, then grants the agent a
-   mandate per target contract: enabled actions (function selectors), constraints on calldata words (for example
-   "recipient equals the treasury"), and limits per asset and direction.
+1. **Mandate.** On EIP-7702 chains the principal's EOA delegates to the RAMS `AgentExecutor`; on chains where EIP-7702
+   is disabled (Hedera Testnet), a `KaiVault` contract holds the funds and acts as the principal. The principal then
+   grants the agent a mandate per target contract: enabled actions (function selectors), constraints on calldata words
+   (for example "recipient equals the treasury"), and limits per asset and direction.
 2. **Goal.** `POST /runs` gives the agent a goal in plain language. Claude reads the mandate and balances with tools
    and decides what to do.
 3. **Execution.** Each action runs through `ExecutionService`:
    - **preflight:** `canExecute` on the registry, with the expected flows;
-   - **simulation:** `eth_call` of `execute(target, data)` on the principal account;
-   - **send:** the agent signs `execute`, waits for the receipt, and decodes any revert into a mandate reason.
+   - **simulation:** `eth_call` of `execute(target, data)` (or `executePayable(target, data, value)` for fee-charging
+     targets on `KaiVault`) on the principal account;
+   - **send:** the agent signs the call, waits for the receipt, and decodes any revert into a mandate or vault fee
+     reason.
 4. **Events.** Every step is published on the event bus, appended to a JSON Lines audit log, and streamed to the
    dashboard on `GET /events/stream`.
 
@@ -89,7 +92,8 @@ curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_T
 ```
 
 For the Ethereum demo, use the local RPC of the Anvil fork for the deploy and agent runtime. The Hedera demo targets
-Hedera Testnet and depends on a RAMS contract-account integration. See the [integration plan](docs/PLAN.md#integration-status).
+Hedera Testnet through `KaiVault` (set `PRINCIPAL_ADDRESS` to the deployed vault, and pass `KAI_VAULT_ADDRESS` when
+running the bootstrap CLI). See the [integration plan](docs/PLAN.md#integration-status).
 
 ## Web app (`apps/web`)
 
