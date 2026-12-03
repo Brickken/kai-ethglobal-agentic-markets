@@ -40,6 +40,7 @@ export interface BootstrapOptions {
   perTransactionCap?: string;
   cumulativeCap?: string;
   validityDays?: number;
+  rateLimitDemo?: boolean;
   log?: (message: string) => void;
 }
 
@@ -135,6 +136,16 @@ export async function bootstrapPrincipal(options: BootstrapOptions): Promise<voi
     return;
   }
 
+  // The demo starts with a full 500 kUSDC bucket and replenishes it by 100 kUSDC per hour.
+  const bucket = options.rateLimitDemo
+    ? {
+        capacity: parseUnits('500', 6),
+        available: parseUnits('500', 6),
+        refillAmount: parseUnits('100', 6),
+        refillPeriod: 3600,
+      }
+    : { capacity: UNLIMITED_CAPACITY, available: 0n, refillAmount: 0n, refillPeriod: 0 };
+
   log('Granting the kUSDC mandate to the agent');
   await confirm(
     await asPrincipal.writeContract({
@@ -160,11 +171,8 @@ export async function bootstrapPrincipal(options: BootstrapOptions): Promise<voi
             {
               asset: usdc,
               direction: Direction.OUTFLOW,
-              refillPeriod: 0,
+              ...bucket,
               maxTransactionValue: parseUnits(options.perTransactionCap ?? '1000', 6),
-              capacity: UNLIMITED_CAPACITY,
-              refillAmount: 0n,
-              available: 0n,
               maxCumulativeValue: parseUnits(options.cumulativeCap ?? '5000', 6),
               cumulativeUsed: 0n,
             },

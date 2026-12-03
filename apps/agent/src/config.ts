@@ -44,6 +44,7 @@ const envSchema = z.object({
   KAI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   KAI_MAX_ITERATIONS: z.coerce.number().int().positive().default(12),
   KAI_ENFORCEMENT_DEMO: booleanFromEnv.default(false),
+  KAI_BOOTSTRAP_RATE_LIMIT_DEMO: booleanFromEnv.default(false),
   UNISWAP_V3_SWAP_ROUTER: addressSchema.optional(),
 });
 
@@ -64,6 +65,7 @@ export interface KaiConfig {
   maxIterations: number;
   /** Skip the preflight and simulation so a blocked call is mined and reverts on-chain (demo of on-chain enforcement). */
   enforcementDemo: boolean;
+  bootstrapRateLimitDemo: boolean;
   uniswapV3SwapRouter: Hex | undefined;
 }
 
@@ -91,6 +93,7 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     effort: e.KAI_EFFORT,
     maxIterations: e.KAI_MAX_ITERATIONS,
     enforcementDemo: e.KAI_ENFORCEMENT_DEMO,
+    bootstrapRateLimitDemo: e.KAI_BOOTSTRAP_RATE_LIMIT_DEMO,
     uniswapV3SwapRouter: e.UNISWAP_V3_SWAP_ROUTER,
   };
 }

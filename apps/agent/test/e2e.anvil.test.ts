@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { erc20Abi, parseUnits, type Address } from 'viem';
+import { createTestClient, erc20Abi, http, parseUnits, type Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { deploymentSchema, type Deployment } from '@kai/shared';
 import { prepareTransfer } from '../src/actions/erc20.ts';
@@ -93,6 +93,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
       principal,
       agent: chain.agent!.address,
       treasury: TREASURY,
+      rateLimitDemo: true,
     });
     mandate = new MandateService(chain.publicClient, deployment.agentMandate);
     bus = new EventBus();
@@ -115,7 +116,13 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(view.exists).toBe(true);
     expect(view.actions).toHaveLength(1);
     expect(view.actions[0]?.selector).toBe('0xa9059cbb');
-    expect(view.limits[0]?.maxTransactionValue).toBe(parseUnits('1000', 6));
+    expect(view.limits[0]).toMatchObject({
+      maxTransactionValue: parseUnits('1000', 6),
+      capacity: parseUnits('500', 6),
+      available: parseUnits('500', 6),
+      refillAmount: parseUnits('100', 6),
+      refillPeriod: 3600,
+    });
   });
 
   it('executes an in-mandate transfer through the principal account', async () => {
@@ -162,6 +169,43 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
       'tx_blocked',
     ]);
   });
+
+  it('reports the bucket to the model and blocks spending until capacity refills', async () => {
+    const tools = createKaiTools(
+      {
+        chainId: 31337,
+        agent: chain.agent!.address,
+        principal: principal.address,
+        mandate,
+        execution: execution(false),
+        tokens: new TokenService(chain.publicClient, deployment.tokens),
+        bus,
+      },
+      'rate-limit',
+    );
+    const run = { principal: principal.address, runId: 'rate-limit' };
+    const executor = execution(false);
+    const drain = prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('100', 6) });
+    expect(await executor.execute(drain, run)).toMatchObject({ status: 'executed' });
+
+    const readMandate = tools.find((tool) => tool.name === 'get_mandate');
+    const result = await readMandate!.run({ target: 'kUSDC' });
+    if (typeof result !== 'string') throw new Error('Expected the mandate tool to return JSON text.');
+    const view = JSON.parse(result);
+    expect(view.limits[0]).toMatchObject({ capacity: '500', refillAmount: '100', refillPeriod: 3600 });
+    const amount = parseUnits(view.limits[0].available, 6) + parseUnits('50', 6);
+    const call = prepareTransfer({ token: usdc(), to: TREASURY, amount });
+    expect(await execution(false).execute(call, run)).toMatchObject({
+      status: 'blocked',
+      stage: 'preflight',
+      reason: 'RATE_LIMITED',
+    });
+
+    const testClient = createTestClient({ mode: 'anvil', transport: http(RPC_URL) });
+    await testClient.increaseTime({ seconds: 3600 });
+    await testClient.mine({ blocks: 1 });
+    expect(await executor.execute(call, run)).toMatchObject({ status: 'executed' });
+  }, 20_000);
 
   it('runs the transfer tool the model calls, with amounts in token units', async () => {
     const tools = createKaiTools(

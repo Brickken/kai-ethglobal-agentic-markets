@@ -44,6 +44,7 @@ await bootstrapPrincipal({
   principal,
   agent: chain.agent.address,
   treasury: getAddress(treasury),
+  rateLimitDemo: config.bootstrapRateLimitDemo,
   log: (message) => console.log(`- ${message}`),
 });
 console.log(`Done. Set PRINCIPAL_ADDRESS=${principal.address} in apps/agent/.env`);
