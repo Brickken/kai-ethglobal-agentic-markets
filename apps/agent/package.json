@@ -13,6 +13,7 @@
     "@anthropic-ai/sdk": "^1.16.0",
     "@hono/node-server": "^2.1.11",
     "@kai/shared": "workspace:*",
+    "@kai/sim": "workspace:*",
     "hono": "^4.13.23",
     "pino": "^10.4.0",
     "viem": "^2.58.8",
