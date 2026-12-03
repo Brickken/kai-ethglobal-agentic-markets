@@ -20,6 +20,7 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 | 2026-12-03 | RAMS transfer preview      | Implemented the goal-first local replay, protected HTTP endpoint, tests and integration notes based on the team flow                                                                                                                                                                                                                     | Pending team review |
 
 | 2026-12-03 | Repository migration | Codex ported the earlier backend, documented its provenance, and guarded the preview until its Foundry script is present | Pending team review |
+| 2026-12-03 | Chain architecture | Codex incorporated the team discussion and verified the documented Hedera EIP-7702 status. | Pending team review |
 
 ## Inputs
 

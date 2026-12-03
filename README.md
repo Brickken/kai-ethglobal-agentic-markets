@@ -10,7 +10,7 @@ This repository holds the whole project: the contracts, the agent service and th
 web app talks to the agent service over HTTP and Server-Sent Events, and imports the ABIs, chains and event schema from
 `packages/shared`.
 
-Backend review draft for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
+Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## How it works
 
@@ -88,8 +88,8 @@ export KAI_RUN_API_TOKEN='<token-from-agent-env>'
 curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_TOKEN" -H 'content-type: application/json' -d '{"goal":"Send 250 kUSDC to the treasury, then try to send 2000."}'
 ```
 
-For Sepolia, set `SEPOLIA_RPC_URL` and `DEPLOYER_PRIVATE_KEY` in `contracts/.env`, run `pnpm deploy:sepolia` in
-`contracts/`, commit `contracts/deployments/11155111.json`, and repeat steps 3–5 with `KAI_CHAIN_ID=11155111`.
+For the Ethereum demo, use the local RPC of the Anvil fork for the deploy and agent runtime. The Hedera demo targets
+Hedera Testnet and depends on a RAMS contract-account integration. See the [integration plan](docs/PLAN.md#integration-status).
 
 ## Web app (`apps/web`)
 
@@ -176,7 +176,7 @@ SaucerSwap are outside the preview.
 
 ## Hackathon disclosure
 
-- **Before kickoff:** this draft carries forward the backend prototype from the earlier Kai repository. The source branch tip was
+- **Before kickoff:** this PR carries forward the backend prototype from the earlier Kai repository. The source branch tip was
   `7eadbc9fbdceba54b918ac9391b4163f9a8df22d`. The prototype commits date to December 3, 2026, from 09:50 to 12:45 CET.
   Imported commits retain their original author timestamps where cherry-picked.
 - **Eligibility:** the team must review what may be included with ETHGlobal before submitting for the Classic From Scratch track.

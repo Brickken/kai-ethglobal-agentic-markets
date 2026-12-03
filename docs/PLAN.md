@@ -1,8 +1,8 @@
 # Kai: ETHGlobal Agentic Markets plan
 
 Kai is an open-source app where an AI agent acts only inside an on-chain ERC-8226 (RAMS) mandate. The principal sets
-the limits in a wizard. The agent gets a goal in plain language and executes on Sepolia and Hedera. A live dashboard
-shows every step, and the contracts block anything outside the mandate.
+the limits in a wizard. The demo targets an Ethereum fork on local Anvil and live execution on Hedera Testnet.
+The dashboard shows progress while the RAMS contracts enforce each mandate.
 
 - **Event:** ETHGlobal Agentic Markets, async, December 3–10, 2026. Track: **From scratch**.
 - **Repository:** [Brickken/kai-ethglobal-agentic-markets](https://github.com/Brickken/kai-ethglobal-agentic-markets),
@@ -22,11 +22,30 @@ shows it in red. Even a compromised agent cannot leave its mandate.
 
 ## Integration status
 
-This document records the intended architecture. The proposed flow is goal, preview, wallet signature, then live
-execution. Use a standalone local Ethereum EVM or an Ethereum fork for previews. Hedera execution goes through
-Hedera Testnet. A SaucerSwap position and rebalancing, HCS audit receipts, and forecast-based sizing require their
-own integration. Confirm the partner prize requirements before claiming qualification.
-The first backend PR carries the API contracts and preview adapter while the contracts/deployer remain a separate PR.
+The backend PR carries the API, runtime and preview adapter. The contracts and deployer are owned by a separate PR.
+The intended flow is goal, preview, wallet signature, then execution. The current preview accepts explicit transfer
+intents; ENS, ERC-8004, Uniswap and a forecast skill remain integration work.
+
+| Environment                  | Intended demo                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local Anvil fork of Ethereum | Run RAMS through an EIP-7702 account. Wire ENS, ERC-8004 and Uniswap on the fork, and advance local time to replay the user's strategy.                             |
+| Hedera Testnet               | Open and rebalance a SaucerSwap LP position through a RAMS-enforced executor. Publish confirmed or blocked outcomes to HCS when the audit integration is available. |
+| Local Hedera fork            | Optional contract development check within the capabilities of HTS emulation. The user-facing preview adapter currently accepts Ethereum fork RPCs.                 |
+
+### Hedera execution candidate
+
+[Hedera's deployment documentation](https://docs.hedera.com/evm/development/deploying) says EIP-7702 and type-4
+transactions are disabled; the [Pectra release note](https://hedera.com/blog/hip-1341-bringing-ethereums-pectra-upgrade-to-hedera/)
+describes activation as a separate step. The contracts PR will evaluate an owner-controlled contract account as the
+RAMS principal. The vault would hold the position and assets, grant a scoped mandate to the designated agent, and
+execute authorized calls in its own account context. This candidate uses RAMS and addresses how the principal's
+account executes calls.
+
+Validate token association for the vault on Hedera Testnet, including the position NFT if the deployment uses HTS
+for it. Scope the position manager, position ID, allowed tokens, maximum spend and recipient wherever the function
+takes one. Keep decrease liquidity, collect and mint as separate calls with individual mandate checks. Show the
+position and balances after each receipt so the user can see partial progress if a later call fails. Treat local
+fork success as a development check and require a Hedera Testnet receipt for the live demo.
 
 ## Product flow
 
@@ -59,19 +78,22 @@ the execution path tested on Anvil. Dashed connectors show integrations still to
 ```mermaid
 flowchart TD
     Wallet["Principal wallet"] -.-> Wizard["Wizard and mandate inspector"]
-    Wizard -.-> Identity["ENS and ERC-8004 on Sepolia"]
+    Wizard -.-> Identity["ENS and ERC-8004 on the Ethereum fork"]
     Wizard -.-> Skills["Skill catalog and installed skills"]
-    Skills -.-> Runtime["Agent runtime"]
+    Skills -.-> Runtime["Agent runtime follows the user strategy"]
+    Forecast["Forecast skill"] -.-> Preview
+    Forecast -.-> Runtime
     Wizard -->|Goal and draft transfer intents| Preview["Local RAMS preview on Forge"]
     Preview -->|Timeline and block reasons| Wizard
     Wizard -->|Start goal after signature| Runtime
-    Wizard -.->|Sign target mandates and any token approvals| Sepolia["RAMS registry on Sepolia"]
-    Wizard -.-> Hedera["RAMS registry on Hedera Testnet"]
+    Wizard -.->|Sign target mandates and any token approvals| Ethereum["RAMS on local Ethereum fork"]
+    Wizard -.-> Vault["Hedera contract account candidate"]
+    Vault -.-> Hedera["RAMS and SaucerSwap on Hedera Testnet"]
     Triggers["Scheduled or market triggers"] -.-> Runtime
     MCP["Optional MCP endpoint advertised through ENS"] -.-> Runtime
     Runtime --> Executor["Execution service"]
-    Executor -->|Principal's EIP-7702 account| Sepolia
-    Executor -.-> Hedera
+    Executor -->|Principal's EIP-7702 account| Ethereum
+    Executor -.-> Vault
     Executor -->|Confirmed or blocked| Events["Event bus and JSONL log"]
     Events -->|Live SSE and replay| Dashboard["Dashboard"]
     Dashboard -.->|Limit updates, freeze, revoke| Wallet
@@ -81,54 +103,53 @@ flowchart TD
 ```
 
 The current backend uses one configured chain, principal and agent per backend process. Execution through
-the principal's EIP-7702 account has been tested on Anvil. Verify the execution path on each testnet before enabling
-it in the UI. Keep the HCS writer asynchronous so an audit write failure cannot trigger a duplicate transaction.
+the principal's EIP-7702 account was tested on Anvil in the previous prototype. Verify fork deployments and the
+Hedera execution candidate before enabling the respective demo actions. Keep the HCS writer asynchronous so an audit write failure cannot trigger a duplicate transaction.
 Record confirmed and blocked outcomes, including preflight blocks without a transaction hash. Audit receipts should
 identify the source chain and the run, with a transaction hash when available. Keep raw prompts and private inputs
 in the application.
 
-The RAMS contracts are the public ERC-8226 reference implementation, vendored unchanged from `ethereum/ERCs`
-(see [`contracts/vendor/erc-8226/PROVENANCE.md`](../contracts/vendor/erc-8226/PROVENANCE.md)). Kai builds the app
-around it: deploy scripts, the demo token, the agent runtime, the event stream and the dashboard.
+The backend's ABI snapshots were generated against the public [ERC-8226 reference implementation](https://eips.ethereum.org/EIPS/eip-8226).
+Regenerate them once the contracts PR lands.
 
 ## Scope
 
 ### Must have
 
-| #   | Item                                                                                                                     | Owner           | Status                                      |
-| --- | ------------------------------------------------------------------------------------------------------------------------ | --------------- | ------------------------------------------- |
-| 1   | Contracts: vendored RAMS, `KaiToken`, deploy script, stack tests                                                         | Thamer          | Done locally (6 Kai + 123 upstream tests)   |
-| 2   | Deploy and verify on Ethereum Sepolia                                                                                    | Thamer          | To do                                       |
-| 3   | Agent service: config, chain clients, mandate reader, execution pipeline, event bus, SSE API                             | Davide          | Done locally (19 tests, anvil end-to-end)   |
-| 4   | Agent brain: Claude tool runner, system prompt, tools (mandate, balances, transfer, approve, swap)                       | Davide          | Code done, not yet run against the live API |
-| 5   | Demo scenarios: in-mandate rebalance; prompt injection blocked on-chain                                                  | Davide          | To do                                       |
-| 6   | Wizard: connect, name agent, set limits, EIP-712 grant, ENS subname, ERC-8004 registration                               | Maxi            | To do                                       |
-| 7   | Dashboard: live feed from `/events/stream`, mandate usage bars, blocked actions, freeze/revoke                           | Maxi            | To do                                       |
-| 8   | Uniswap v3 on Sepolia: our own kUSDC/kTBILL pool with liquidity; swap mandate (tokenIn, tokenOut, recipient constraints) | Thamer + Davide | To do                                       |
-| 9   | Identity: ENS subname per agent with text records; ERC-8004 registration on Sepolia                                      | Maxi + Thamer   | To do                                       |
-| 10  | Hedera testnet leg: deploy, plus the financial operation the Hedera prize requires (Agent Kit)                           | Thamer          | Spike first                                 |
-| 11  | README, AI usage, sponsor feedback, demo video                                                                           | All             | Ongoing                                     |
+| #   | Item                                                                                               | Owner           | Status                                      |
+| --- | -------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------- |
+| 1   | Contracts: vendored RAMS, `KaiToken`, deploy script, stack tests                                   | Thamer          | Done locally (6 Kai + 123 upstream tests)   |
+| 2   | Deploy and verify on a local Ethereum fork                                                         | Thamer          | To do                                       |
+| 3   | Agent service: config, chain clients, mandate reader, execution pipeline, event bus, SSE API       | Davide          | Done locally (19 tests, anvil end-to-end)   |
+| 4   | Agent brain: Claude tool runner, system prompt, tools (mandate, balances, transfer, approve, swap) | Davide          | Code done, not yet run against the live API |
+| 5   | Demo scenarios: in-mandate rebalance; prompt injection blocked on-chain                            | Davide          | To do                                       |
+| 6   | Wizard: connect, name agent, set limits, EIP-712 grant, ENS subname, ERC-8004 registration         | Maxi            | To do                                       |
+| 7   | Dashboard: live feed from `/events/stream`, mandate usage bars, blocked actions, freeze/revoke     | Maxi            | To do                                       |
+| 8   | Uniswap v3 on the Ethereum fork: liquidity and a scoped swap mandate                               | Thamer + Davide | To do                                       |
+| 9   | Identity: ENS subname per agent with text records; ERC-8004 registration on the Ethereum fork      | Maxi + Thamer   | To do                                       |
+| 10  | Hedera Testnet: validate the contract-account candidate and a SaucerSwap LP rebalance              | Thamer          | Spike first                                 |
+| 11  | README, AI usage, sponsor feedback, demo video                                                     | All             | Ongoing                                     |
 
 ### Stretch (only after Friday's gate)
 
-Liquidity provision, an HCS audit log, ERC-8004 reputation feedback after each run, several agents at once, x402
+A forecast skill, an HCS audit log, ERC-8004 reputation feedback after each run, several agents at once, x402
 payments for data, Aave.
 
 ## Timeline (CET) and gates
 
-| Day           | Work                                                                                                                                                   | Gate at end of day                                                                                                         |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| **Thu Dec 3** | Repository and infrastructure (done). Sepolia deploy. Agent runs a goal against Sepolia. Wizard and dashboard scaffold. Hedera spike, at most 2 hours. | From the API, the agent completes an in-mandate transfer on Sepolia, and an out-of-mandate one is blocked with its reason. |
-| **Fri Dec 4** | Wizard wired (EIP-712 grant, ENS, ERC-8004). Dashboard on the live SSE feed. Uniswap pool and swap mandate. Hedera deploy.                             | The full flow works from the UI on Sepolia. No new scope after this.                                                       |
-| **Sat Dec 5** | Hedera leg end to end. Kill switch. Polish. README, AI usage, sponsor feedback. Video script and dry run.                                              | Code freeze at 22:00.                                                                                                      |
-| **Sun Dec 6** | Record the video in the morning, with a human voice. Submit by 15:00 CET.                                                                              | Submitted, with 3 partner prizes selected.                                                                                 |
+| Day           | Work                                                                                                                                                                 | Gate at end of day                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Thu Dec 3** | Repository and infrastructure (done). Deploy the demo stack to the local Ethereum fork and run a goal. Wizard and dashboard scaffold. Hedera spike, at most 2 hours. | From the API, the agent completes an in-mandate transfer on the fork, and an out-of-mandate one is blocked with its reason. |
+| **Fri Dec 4** | Wizard wired (EIP-712 grant, ENS, ERC-8004). Dashboard on the live SSE feed. Uniswap pool and swap mandate. Hedera deploy.                                           | The full flow works from the UI on the Ethereum fork.                                                                       |
+| **Sat Dec 5** | Hedera leg end to end. Kill switch. Polish. README, AI usage, sponsor feedback. Video script and dry run.                                                            | Code freeze at 22:00.                                                                                                       |
+| **Sun Dec 6** | Record the video in the morning, with a human voice. Submit by 15:00 CET.                                                                                            | Submitted, with 3 partner prizes selected.                                                                                  |
 
 ## Open questions
 
 - [ ] Exact submission deadline and timezone, from the ETHGlobal dashboard.
 - [ ] Official Hedera, ENS and Uniswap prize requirements. Pick the 3 partner prizes.
-- [ ] Does Hedera testnet support EIP-7702? If not, the Hedera leg needs a small contract account that owns the funds
-      and calls the registry. The reference executor alone cannot sign or grant as a plain contract.
+- [ ] Agree the Hedera contract-account interface with the contracts owner and verify association, LP receipts and
+      RAMS enforcement on Hedera Testnet.
 - [ ] Does the Uniswap prize require the Trading API? It routes through the Universal Router, whose calldata the
       mandate constraints cannot read. SwapRouter02 `exactInputSingle` works with constraints.
 - [ ] Who narrates the video.
@@ -138,6 +159,6 @@ payments for data, Aave.
 - Public repository, small and frequent commits from every member, each from their own GitHub account. A single large
   commit can disqualify the project. Each folder has an owner (`contracts/` Thamer, `apps/agent` Davide, `apps/web`
   Maxi); changes to `packages/shared` are announced in the team chat.
-- Pre-existing code is disclosed: the vendored ERC-8226 reference implementation (public, MIT) and library dependencies.
+- Document pre-kickoff work and third-party dependencies. See the [README disclosure](../README.md#hackathon-disclosure).
 - AI use is disclosed in [`AI_USAGE.md`](AI_USAGE.md), with the prompts and plans behind the work.
 - Video: 2–4 minutes, at least 720p, human voice. No AI voice, no phone recording, no speed-up.
