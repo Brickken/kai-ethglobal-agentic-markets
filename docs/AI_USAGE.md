@@ -19,9 +19,10 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 | 2026-12-03 | Agent API and mandate demo | Added run authentication, exact-origin CORS, token bucket reporting, an opt-in demo bucket, and integration tests based on Roberto’s findings                                                                                                                                                                                            | Pending team review |
 | 2026-12-03 | RAMS transfer preview      | Implemented the goal-first local replay, protected HTTP endpoint, tests and integration notes based on the team flow                                                                                                                                                                                                                     | Pending team review |
 
+| 2026-12-03 | Repository migration | Codex ported the earlier backend, documented its provenance, and guarded the preview until its Foundry script is present | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).
-- The ERC-8226 specification and reference implementation (see
-  [`contracts/vendor/erc-8226/PROVENANCE.md`](../contracts/vendor/erc-8226/PROVENANCE.md)).
+- The public [ERC-8226 specification and reference implementation](https://eips.ethereum.org/EIPS/eip-8226).
 - The agent's system prompt is in [`apps/agent/src/agent/prompt.ts`](../apps/agent/src/agent/prompt.ts).

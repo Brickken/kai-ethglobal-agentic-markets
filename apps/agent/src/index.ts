@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { replayTransfers } from '@kai/sim';
@@ -82,16 +83,18 @@ if (mandate && chain.agent && config.principalAddress && config.runApiToken) {
   logger.warn({ reason: disabledReason }, 'Agent runs are disabled; the API serves events and status only');
 }
 
+const contractsDir = resolve(repoRoot, 'contracts');
 const app = createApp({
   bus,
   runs,
   mandate,
   corsOrigin: config.corsOrigin,
-  replayTransfers: (preview) =>
-    replayTransfers(preview, {
-      contractsDir: resolve(repoRoot, 'contracts'),
-      ethereumRpcUrl: config.simulationEthereumRpcUrl,
-    }),
+  ...(existsSync(resolve(contractsDir, 'script', 'ReplayTransfers.s.sol'))
+    ? {
+        replayTransfers: (preview) =>
+          replayTransfers(preview, { contractsDir, ethereumRpcUrl: config.simulationEthereumRpcUrl }),
+      }
+    : {}),
   ...(config.runApiToken ? { runApiToken: config.runApiToken } : {}),
   status: {
     chainId: config.chainId,

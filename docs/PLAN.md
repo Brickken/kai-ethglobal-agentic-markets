@@ -20,6 +20,14 @@ per-transaction and cumulative caps, allowed recipients, tokens and venues, an e
 The transaction still reverts on-chain with a reason code (`CONSTRAINT_FAILED`, `OVER_TX_CAP`), and the dashboard
 shows it in red. Even a compromised agent cannot leave its mandate.
 
+## Integration status
+
+This document records the intended architecture. The proposed flow is goal, preview, wallet signature, then live
+execution. Use a standalone local Ethereum EVM or an Ethereum fork for previews. Hedera execution goes through
+Hedera Testnet. A SaucerSwap position and rebalancing, HCS audit receipts, and forecast-based sizing require their
+own integration. Confirm the partner prize requirements before claiming qualification.
+The first backend PR carries the API contracts and preview adapter while the contracts/deployer remain a separate PR.
+
 ## Product flow
 
 1. **Create the agent.** The wizard associates the agent's ENS name and ERC-8004 registration with its address.

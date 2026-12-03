@@ -10,7 +10,7 @@ This repository holds the whole project: the contracts, the agent service and th
 web app talks to the agent service over HTTP and Server-Sent Events, and imports the ABIs, chains and event schema from
 `packages/shared`.
 
-Built for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
+Backend review draft for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## How it works
 
@@ -31,16 +31,14 @@ reverts on-chain. This mode is for recording the enforcement scene.
 
 ## Layout
 
-| Path                            | Contents                                                                                                             |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `contracts/vendor/erc-8226/`    | Public ERC-8226 reference implementation, vendored unchanged ([provenance](contracts/vendor/erc-8226/PROVENANCE.md)) |
-| `contracts/src/KaiToken.sol`    | Mintable demo token (kUSDC, kTBILL)                                                                                  |
-| `contracts/script/Deploy.s.sol` | Deploys the stack and writes `contracts/deployments/<chainId>.json`                                                  |
-| `contracts/test/KaiStack.t.sol` | The demo path on the reference stack: in-mandate transfer, wrong recipient, over cap, freeze, revoke                 |
-| `packages/shared/`              | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**                    |
-| `apps/agent/`                   | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script                  |
-| `apps/web/`                     | Wizard and dashboard (Next.js). Not created yet: see [Web app](#web-app-appsweb)                                     |
-| `docs/`                         | Plan, AI usage disclosure                                                                                            |
+| Path               | Contents                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `contracts/`       | Contracts and deployer are owned by the contracts PR. The existing ABIs are integration snapshots.  |
+| `packages/sim/`    | Request validation and the Forge adapter for the goal-first transfer preview.                       |
+| `packages/shared/` | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
+| `apps/agent/`      | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
+| `apps/web/`        | Wizard and dashboard (Next.js). Not created yet: see [Web app](#web-app-appsweb)                    |
+| `docs/`            | Plan, AI usage disclosure                                                                           |
 
 ## Requirements
 
@@ -54,16 +52,17 @@ Use the Node.js version in `.nvmrc` from the repository root. Run `nvm install` 
 ```bash
 nvm use
 pnpm install --frozen-lockfile
-pnpm contracts:build        # forge build
-pnpm contracts:test         # Kai tests + the upstream ERC-8226 suite
-pnpm abi:export             # refresh packages/shared/src/abi/generated from contracts/out
 pnpm typecheck
 pnpm test                   # unit tests
-KAI_E2E=1 pnpm test         # also the anvil end-to-end test (deploy, EIP-7702, mandate, blocks)
 pnpm dev                    # agent service with reload
 ```
 
 ## Run it locally on anvil
+
+The contract-dependent instructions below describe the earlier demo stack. The contracts PR must land before running
+`pnpm contracts:test`, `KAI_E2E=1 pnpm test`, or the bootstrap against the new repository. Verify the deployment
+manifest and regenerate the ABI snapshots against that PR. The Forge preview also needs
+`contracts/script/ReplayTransfers.s.sol` and the `kai_preview` RPC alias in `contracts/foundry.toml`.
 
 1. Start a chain: `anvil --hardfork prague`. It prints ten funded development keys.
 2. Deploy: `cd contracts && DEPLOYER_PRIVATE_KEY=<anvil key 0> pnpm deploy:local`. This writes
@@ -141,7 +140,7 @@ mandate reason), `run_completed`, `run_failed`.
 
 The wizard collects a goal and draft limits, previews the planned transfers, then asks the principal to sign.
 Call `POST /simulations/transfers` from the UI server with the same bearer token used for `POST /runs`.
-Forge must be on the agent service's `PATH`. The service can preview without a deployment, agent key, or model API key.
+Forge must be on the agent service's `PATH` and the replay script must be present. The endpoint returns `503` until the script is available. The preview itself can run without a deployment, agent key, or model API key.
 
 Send a goal and the concrete transfer intents the UI wants to replay. Amounts are decimal strings in token base
 units. The preview supports up to 30 chronological transfers over 30 days. Use `null` for an unlimited cap or bucket.
