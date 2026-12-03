@@ -17,11 +17,23 @@ const privateKeySchema = z
   .regex(/^0x[0-9a-fA-F]{64}$/, 'Expected a 32-byte hex private key')
   .transform((value) => value as Hex);
 
+const originSchema = z
+  .url({ protocol: /^https?$/ })
+  .refine(
+    (value) => URL.canParse(value) && new URL(value).origin === value,
+    'Expected a single HTTP(S) origin with no trailing slash',
+  );
+
 const envSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().positive().default(8787),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
-  CORS_ORIGIN: z.string().default('*'),
+  CORS_ORIGIN: originSchema.default('http://localhost:3000'),
+  KAI_RUN_API_TOKEN: z
+    .string()
+    .min(32)
+    .regex(/^[A-Za-z0-9._~-]+$/)
+    .optional(),
   KAI_CHAIN_ID: z.coerce.number().int().default(11155111),
   KAI_RPC_URL: z.url().optional(),
   KAI_DEPLOYMENTS_DIR: z.string().default(resolve(repoRoot, 'contracts', 'deployments')),
@@ -40,6 +52,7 @@ export interface KaiConfig {
   port: number;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
   corsOrigin: string;
+  runApiToken: string | undefined;
   chainId: number;
   rpcUrl: string | undefined;
   deploymentsDir: string;
@@ -67,6 +80,7 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
     corsOrigin: e.CORS_ORIGIN,
+    runApiToken: e.KAI_RUN_API_TOKEN,
     chainId: e.KAI_CHAIN_ID,
     rpcUrl: e.KAI_RPC_URL,
     deploymentsDir: e.KAI_DEPLOYMENTS_DIR,

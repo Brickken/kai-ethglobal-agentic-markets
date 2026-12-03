@@ -4,6 +4,8 @@ import { RunManager, type GoalRunner } from '../src/agent/runs.ts';
 import { EventBus } from '../src/events/bus.ts';
 import { createLogger } from '../src/logger.ts';
 
+const frontendOrigin = 'http://localhost:3000';
+const runApiToken = 'test-fixture-token-for-local-api-only';
 const agent = '0x00000000000000000000000000000000000000a1';
 const principal = '0x00000000000000000000000000000000000000b2';
 const status: AppStatus = {
@@ -25,13 +27,21 @@ function setup(runner: GoalRunner) {
     logger: createLogger('silent'),
     identity: { agent, principal, chainId: 31337 },
   });
-  const app = createApp({ bus, runs, mandate: undefined, status, corsOrigin: '*', heartbeatMs: 50 });
+  const app = createApp({
+    bus,
+    runs,
+    mandate: undefined,
+    status,
+    corsOrigin: frontendOrigin,
+    runApiToken,
+    heartbeatMs: 50,
+  });
   return { app, bus, runs };
 }
 
 const post = (goal: unknown) => ({
   method: 'POST',
-  headers: { 'content-type': 'application/json' },
+  headers: { 'content-type': 'application/json', authorization: `Bearer ${runApiToken}` },
   body: JSON.stringify({ goal }),
 });
 
@@ -40,6 +50,52 @@ describe('agent API', () => {
     const { app } = setup({ run: async () => 'ok' });
     const body = await (await app.request('/health')).json();
     expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent });
+  });
+
+  it('rejects missing or invalid credentials and unsupported media types before starting a run', async () => {
+    const { app, runs } = setup({ run: async () => 'ok' });
+    const request = post('Move the funds');
+    const withoutToken = await app.request('/runs', {
+      ...request,
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(withoutToken.status).toBe(401);
+    expect(withoutToken.headers.get('www-authenticate')).toBe('Bearer');
+    expect(
+      (
+        await app.request('/runs', {
+          ...request,
+          headers: { ...request.headers, authorization: 'Bearer invalid' },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await app.request('/runs', {
+          ...request,
+          headers: { ...request.headers, 'content-type': 'application/octet-stream' },
+        })
+      ).status,
+    ).toBe(415);
+    expect(runs.list()).toEqual([]);
+  });
+
+  it('allows the configured UI origin to preflight a JSON request with a bearer token', async () => {
+    const { app } = setup({ run: async () => 'ok' });
+    const preflight = (origin: string) =>
+      app.request('/runs', {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'authorization,content-type',
+        },
+      });
+    const allowed = await preflight(frontendOrigin);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe(frontendOrigin);
+    expect(allowed.headers.get('access-control-allow-headers')).toMatch(/Authorization/i);
+    const denied = await preflight('https://other.example');
+    expect(denied.headers.get('access-control-allow-origin')).toBeNull();
   });
 
   it('starts a run, rejects a second one while busy, and records the lifecycle events', async () => {
@@ -65,7 +121,7 @@ describe('agent API', () => {
       runs: undefined,
       mandate: undefined,
       status: { ...status, disabledReason: 'AGENT_PRIVATE_KEY is not set.' },
-      corsOrigin: '*',
+      corsOrigin: frontendOrigin,
     });
     const response = await disabled.request('/runs', post('x'));
     expect(response.status).toBe(503);

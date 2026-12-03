@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
@@ -27,6 +28,7 @@ export interface AppDeps {
   mandate: MandateService | undefined;
   status: AppStatus;
   corsOrigin: string;
+  runApiToken?: string;
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
@@ -38,11 +40,23 @@ const runRequestSchema = z.object({
 const json = (value: unknown, status = 200) =>
   new Response(toJson(value), { status, headers: { 'content-type': 'application/json' } });
 
+const hashToken = (token: string) => createHash('sha256').update(token).digest();
+
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
-  app.use('*', cors({ origin: deps.corsOrigin }));
+  app.use(
+    '*',
+    cors({
+      origin: deps.corsOrigin,
+      allowHeaders: ['Authorization', 'Content-Type', 'Last-Event-ID'],
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+    }),
+  );
+  const runTokenHash = deps.runApiToken ? hashToken(deps.runApiToken) : undefined;
 
-  app.get('/health', () => json({ ok: true, runsEnabled: deps.runs !== undefined, ...deps.status }));
+  app.get('/health', () =>
+    json({ ok: true, runsEnabled: deps.runs !== undefined && runTokenHash !== undefined, ...deps.status }),
+  );
 
   app.get('/events', (c) => {
     const afterId = Number(c.req.query('afterId') ?? 0);
@@ -96,8 +110,17 @@ export function createApp(deps: AppDeps): Hono {
   );
 
   app.post('/runs', async (c) => {
-    if (!deps.runs) {
+    if (!deps.runs || !runTokenHash) {
       return json({ error: deps.status.disabledReason ?? 'Runs are disabled.' }, 503);
+    }
+    const bearer = /^Bearer ([A-Za-z0-9._~-]+)$/i.exec(c.req.header('Authorization') ?? '')?.[1];
+    if (!bearer || !timingSafeEqual(runTokenHash, hashToken(bearer))) {
+      c.header('WWW-Authenticate', 'Bearer');
+      return c.json({ error: 'A valid run API token is required.' }, 401);
+    }
+    const mediaType = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+    if (mediaType !== 'application/json') {
+      return json({ error: 'Content-Type must be application/json.' }, 415);
     }
     const body = runRequestSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) {

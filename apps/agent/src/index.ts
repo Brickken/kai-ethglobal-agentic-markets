@@ -33,10 +33,12 @@ const disabledReason = !deployment
     ? 'AGENT_PRIVATE_KEY is not set.'
     : !config.principalAddress
       ? 'PRINCIPAL_ADDRESS is not set.'
-      : undefined;
+      : !config.runApiToken
+        ? 'KAI_RUN_API_TOKEN is not set.'
+        : undefined;
 
 let runs: RunManager | undefined;
-if (mandate && chain.agent && config.principalAddress) {
+if (mandate && chain.agent && config.principalAddress && config.runApiToken) {
   const principal = config.principalAddress;
   const execution = new ExecutionService({ chain, mandate, bus, logger, enforcementDemo: config.enforcementDemo });
   const systemPrompt = buildSystemPrompt({
@@ -83,6 +85,7 @@ const app = createApp({
   runs,
   mandate,
   corsOrigin: config.corsOrigin,
+  ...(config.runApiToken ? { runApiToken: config.runApiToken } : {}),
   status: {
     chainId: config.chainId,
     agent: chain.agent?.address,
