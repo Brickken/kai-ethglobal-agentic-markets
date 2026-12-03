@@ -1,0 +1,91 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+import type { Hex } from 'viem';
+import { addressSchema } from '@kai/shared';
+
+/** apps/agent */
+export const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** Repository root. */
+export const repoRoot = resolve(appRoot, '..', '..');
+
+const booleanFromEnv = z.enum(['true', 'false', '1', '0']).transform((value) => value === 'true' || value === '1');
+
+const privateKeySchema = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{64}$/, 'Expected a 32-byte hex private key')
+  .transform((value) => value as Hex);
+
+const envSchema = z.object({
+  HOST: z.string().default('127.0.0.1'),
+  PORT: z.coerce.number().int().positive().default(8787),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  CORS_ORIGIN: z.string().default('*'),
+  KAI_CHAIN_ID: z.coerce.number().int().default(11155111),
+  KAI_RPC_URL: z.url().optional(),
+  KAI_DEPLOYMENTS_DIR: z.string().default(resolve(repoRoot, 'contracts', 'deployments')),
+  KAI_EVENTS_FILE: z.string().default(resolve(appRoot, 'data', 'events.jsonl')),
+  AGENT_PRIVATE_KEY: privateKeySchema.optional(),
+  PRINCIPAL_ADDRESS: addressSchema.optional(),
+  KAI_MODEL: z.string().default('claude-opus-5-5'),
+  KAI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
+  KAI_MAX_ITERATIONS: z.coerce.number().int().positive().default(12),
+  KAI_ENFORCEMENT_DEMO: booleanFromEnv.default(false),
+  UNISWAP_V3_SWAP_ROUTER: addressSchema.optional(),
+});
+
+export interface KaiConfig {
+  host: string;
+  port: number;
+  logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
+  corsOrigin: string;
+  chainId: number;
+  rpcUrl: string | undefined;
+  deploymentsDir: string;
+  eventsFile: string;
+  agentPrivateKey: Hex | undefined;
+  principalAddress: Hex | undefined;
+  model: string;
+  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  maxIterations: number;
+  /** Skip the preflight and simulation so a blocked call is mined and reverts on-chain (demo of on-chain enforcement). */
+  enforcementDemo: boolean;
+  uniswapV3SwapRouter: Hex | undefined;
+}
+
+/** Parses the configuration from environment variables. Empty values count as unset. */
+export function parseConfig(env: Record<string, string | undefined>): KaiConfig {
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ''));
+  const parsed = envSchema.safeParse(present);
+  if (!parsed.success) {
+    throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
+  }
+  const e = parsed.data;
+  return {
+    host: e.HOST,
+    port: e.PORT,
+    logLevel: e.LOG_LEVEL,
+    corsOrigin: e.CORS_ORIGIN,
+    chainId: e.KAI_CHAIN_ID,
+    rpcUrl: e.KAI_RPC_URL,
+    deploymentsDir: e.KAI_DEPLOYMENTS_DIR,
+    eventsFile: e.KAI_EVENTS_FILE,
+    agentPrivateKey: e.AGENT_PRIVATE_KEY,
+    principalAddress: e.PRINCIPAL_ADDRESS,
+    model: e.KAI_MODEL,
+    effort: e.KAI_EFFORT,
+    maxIterations: e.KAI_MAX_ITERATIONS,
+    enforcementDemo: e.KAI_ENFORCEMENT_DEMO,
+    uniswapV3SwapRouter: e.UNISWAP_V3_SWAP_ROUTER,
+  };
+}
+
+/** Loads apps/agent/.env (if present) into process.env, then parses it. */
+export function loadConfig(): KaiConfig {
+  const envFile = resolve(appRoot, '.env');
+  if (existsSync(envFile)) {
+    process.loadEnvFile(envFile);
+  }
+  return parseConfig(process.env);
+}
