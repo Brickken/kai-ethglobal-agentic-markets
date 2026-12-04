@@ -55,18 +55,20 @@ export class ExecutionService {
       return blocked('preflight', describeRevert(error));
     }
 
-    if (!enforcementDemo) {
-      const check = await mandate.canExecute({
-        agent: agent.address,
-        principal: context.principal,
-        target: call.target,
-        data: call.data,
-        flows: call.flows,
-      });
+    const check = await mandate.canExecute({
+      agent: agent.address,
+      principal: context.principal,
+      target: call.target,
+      data: call.data,
+      flows: call.flows,
+      requiredAddresses: call.requiredAddresses,
+      enforcementDemo,
+    });
+    if (!enforcementDemo || !check.ok) {
       bus.publish({ kind: 'mandate_checked', ...common, ok: check.ok, reason: check.reason });
-      if (!check.ok) {
-        return blocked('preflight', check.reason);
-      }
+    }
+    if (!check.ok) return blocked('preflight', check.reason);
+    if (!enforcementDemo) {
       try {
         await this.simulateCall(call, context.executor);
       } catch (error) {

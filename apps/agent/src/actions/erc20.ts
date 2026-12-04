@@ -16,6 +16,7 @@ export function prepareApprove(params: { token: Address; spender: Address; amoun
     target: params.token,
     data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [params.spender, params.amount] }),
     flows: [],
+    requiredAddresses: [{ index: erc20Words.approve.spender, address: params.spender }],
     description: `approve ${params.spender} to spend ${params.amount} base units of ${params.token}`,
   };
 }

@@ -1,6 +1,8 @@
 import { getContract, zeroAddress, type Address, type Hex } from 'viem';
 import {
   actionLabel,
+  addressWord,
+  Check,
   agentMandateAbi,
   checks,
   Direction,
@@ -109,27 +111,48 @@ export class MandateService {
     };
   }
 
-  /**
-   * Preflight check, as the executor does before forwarding. Flows on assets the mandate does not limit are dropped:
-   * the executor only measures assets that have a limit, and the registry fails any flow without one (NO_LIMIT).
-   */
+  /** Applies mandatory coverage before checking the registry's normal execution rules. */
   async canExecute(
-    key: MandateKey & { data: Hex; flows: Flow[] },
+    key: MandateKey & {
+      data: Hex;
+      flows: Flow[];
+      requiredAddresses?: ReadonlyArray<{ index: number; address: Address }> | undefined;
+      enforcementDemo?: boolean;
+    },
   ): Promise<{ ok: boolean; reason: MandateReason; action: Hex }> {
     const action = actionLabel(selectorOf(key.data));
-    const limits = await this.contract.read.getLimits([key.agent, key.principal, key.target]);
+    const args = [key.agent, key.principal, key.target] as const;
+    const limits = await this.contract.read.getLimits(args);
     const limited = new Set(limits.map((limit) => `${limit.asset.toLowerCase()}:${limit.direction}`));
-    const flows = key.flows
-      .map((flow) => ({ asset: flow.asset, direction: Direction[flow.direction], amount: flow.amount }))
-      .filter((flow) => limited.has(`${flow.asset.toLowerCase()}:${flow.direction}`));
-    const [ok, reason] = await this.contract.read.canExecute([
-      key.agent,
-      key.principal,
-      key.target,
-      action,
-      key.data,
-      flows,
-    ]);
+    const flows = key.flows.map((flow) => ({
+      asset: flow.asset,
+      direction: Direction[flow.direction],
+      amount: flow.amount,
+    }));
+    const covered = (flow: (typeof flows)[number]) => limited.has(`${flow.asset.toLowerCase()}:${flow.direction}`);
+
+    if (flows.some((flow) => flow.direction === Direction.OUTFLOW && flow.amount > 0n && !covered(flow))) {
+      return { ok: false, reason: 'NO_LIMIT', action };
+    }
+    if (key.requiredAddresses?.length) {
+      const constraints = await this.contract.read.getConstraints([...args, action]);
+      const allConstrained = key.requiredAddresses.every(({ index, address }) =>
+        constraints.some(
+          (rule) =>
+            rule.index === index &&
+            rule.check === Check.EQUALS &&
+            rule.value.toLowerCase() === addressWord(address).toLowerCase(),
+        ),
+      );
+      if (!allConstrained) {
+        return { ok: false, reason: 'CONSTRAINT_FAILED', action };
+      }
+    }
+
+    if (key.enforcementDemo) {
+      return { ok: true, reason: 'OK', action };
+    }
+    const [ok, reason] = await this.contract.read.canExecute([...args, action, key.data, flows.filter(covered)]);
     return { ok, reason: mandateReasonFromIndex(reason), action };
   }
 }

@@ -43,6 +43,11 @@ export function prepareExactInputSingle(params: {
         },
       ],
     }),
+    requiredAddresses: [
+      { index: exactInputSingleWords.tokenIn, address: params.tokenIn },
+      { index: exactInputSingleWords.tokenOut, address: params.tokenOut },
+      { index: exactInputSingleWords.recipient, address: params.recipient },
+    ],
     flows: [
       { asset: params.tokenIn, direction: 'OUTFLOW', amount: params.amountIn },
       { asset: params.tokenOut, direction: 'INFLOW', amount: params.amountOutMinimum },

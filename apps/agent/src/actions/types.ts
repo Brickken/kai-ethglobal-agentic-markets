@@ -7,5 +7,7 @@ export interface PreparedCall {
   data: Hex;
   /** Expected flows, used for the canExecute preflight. The executor measures the real ones on-chain. */
   flows: Flow[];
+  /** Static address words that the mandate must explicitly allow with EQUALS. */
+  requiredAddresses?: ReadonlyArray<{ index: number; address: Address }>;
   description: string;
 }
