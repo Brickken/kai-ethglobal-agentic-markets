@@ -7,7 +7,7 @@ import { getAddress, isAddress, type Address } from 'viem';
 import { z } from 'zod';
 import type { KaiEvent } from '@kai/shared';
 import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
-import { RunBusyError, type RunManager } from '../agent/runs.ts';
+import { RunBusyError, type RunManager, type RunRecord } from '../agent/runs.ts';
 import type { MandateService } from '../chain/mandate.ts';
 import type { EventBus } from '../events/bus.ts';
 import { toJson } from '../json.ts';
@@ -66,6 +66,24 @@ const parsePositiveInt = (raw: string | undefined): { ok: true; value: number | 
   return Number.isSafeInteger(value) && value > 0 ? { ok: true, value } : { ok: false };
 };
 
+/** Keep the event envelope stable while omitting internal model reasoning and raw tool arguments. */
+function dashboardEvent(event: KaiEvent): KaiEvent {
+  switch (event.kind) {
+    case 'thought':
+      return { ...event, text: 'Agent is planning the next action.' };
+    case 'tool_called':
+      return { ...event, input: null };
+    case 'run_failed':
+      return { ...event, error: 'Agent run failed.' };
+    default:
+      return event;
+  }
+}
+
+function dashboardRun(run: RunRecord): RunRecord {
+  return run.error ? { ...run, error: 'Agent run failed.' } : run;
+}
+
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   app.use(
@@ -78,13 +96,29 @@ export function createApp(deps: AppDeps): Hono {
   );
   const runTokenHash = deps.runApiToken ? hashToken(deps.runApiToken) : undefined;
 
-  const authorizeJson = (c: Context): Response | undefined => {
+  const authorize = (c: Context): Response | undefined => {
     if (!runTokenHash) return json({ error: 'KAI_RUN_API_TOKEN is not set.' }, 503);
     const bearer = /^Bearer ([A-Za-z0-9._~-]+)$/i.exec(c.req.header('Authorization') ?? '')?.[1];
     if (!bearer || !timingSafeEqual(runTokenHash, hashToken(bearer))) {
       c.header('WWW-Authenticate', 'Bearer');
       return c.json({ error: 'A valid run API token is required.' }, 401);
     }
+    return undefined;
+  };
+
+  app.use('*', async (c, next) => {
+    const read = c.req.method === 'GET' || c.req.method === 'HEAD';
+    if (read) {
+      const denied = authorize(c);
+      if (denied) return denied;
+    }
+    await next();
+    if (read) c.header('Cache-Control', 'no-store');
+  });
+
+  const authorizeJson = (c: Context): Response | undefined => {
+    const denied = authorize(c);
+    if (denied) return denied;
     const mediaType = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
     if (mediaType !== 'application/json') {
       return json({ error: 'Content-Type must be application/json.' }, 415);
@@ -102,7 +136,7 @@ export function createApp(deps: AppDeps): Hono {
     if (!limit.ok) {
       return json({ error: 'limit must be a positive integer.' }, 400);
     }
-    return json(deps.bus.history({ afterId, runId: c.req.query('runId'), limit: limit.value }));
+    return json(deps.bus.history({ afterId, runId: c.req.query('runId'), limit: limit.value }).map(dashboardEvent));
   });
 
   app.get('/events/stream', (c) =>
@@ -126,7 +160,7 @@ export function createApp(deps: AppDeps): Hono {
         if (Number(event.id) <= lastSent || (runId !== undefined && event.runId !== runId)) {
           return;
         }
-        await stream.writeSSE({ id: event.id, data: toJson(event) });
+        await stream.writeSSE({ id: event.id, data: toJson(dashboardEvent(event)) });
         lastSent = Number(event.id);
       };
       for (const event of deps.bus.history({ afterId: lastSent, runId })) {
@@ -151,11 +185,11 @@ export function createApp(deps: AppDeps): Hono {
   );
 
   app.post('/runs', async (c) => {
-    if (!deps.runs || !runTokenHash) {
-      return json({ error: deps.status.disabledReason ?? 'Runs are disabled.' }, 503);
-    }
     const denied = authorizeJson(c);
     if (denied) return denied;
+    if (!deps.runs) {
+      return json({ error: deps.status.disabledReason ?? 'Runs are disabled.' }, 503);
+    }
     const body = runRequestSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) {
       return json({ error: z.prettifyError(body.error) }, 400);
@@ -192,11 +226,11 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
-  app.get('/runs', () => json(deps.runs?.list() ?? []));
+  app.get('/runs', () => json((deps.runs?.list() ?? []).map(dashboardRun)));
 
   app.get('/runs/:id', (c) => {
     const run = deps.runs?.get(c.req.param('id'));
-    return run ? json(run) : json({ error: 'Run not found' }, 404);
+    return run ? json(dashboardRun(run)) : json({ error: 'Run not found' }, 404);
   });
 
   app.get('/mandate', async (c) => {

@@ -8,6 +8,7 @@ import { createLogger, type Logger } from '../src/logger.ts';
 
 const frontendOrigin = 'http://localhost:3000';
 const runApiToken = 'test-fixture-token-for-local-api-only';
+const auth = { Authorization: `Bearer ${runApiToken}` };
 const agent = '0x00000000000000000000000000000000000000a1';
 const principal = '0x00000000000000000000000000000000000000b2';
 const status: AppStatus = {
@@ -52,8 +53,20 @@ const post = (goal: unknown) => ({
 describe('agent API', () => {
   it('reports health and status', async () => {
     const { app } = setup({ run: async () => 'ok' });
-    const body = await (await app.request('/health')).json();
+    const body = await (await app.request('/health', { headers: auth })).json();
     expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent });
+  });
+
+  it('requires authentication for reads and omits raw tool input from dashboard history', async () => {
+    const { app, bus } = setup({ run: async () => 'ok' });
+    bus.publish({ kind: 'tool_called', tool: 'transfer_token', input: { internal: 'private value' } });
+    for (const path of ['/health', '/runs', '/runs/example', '/events', '/events/stream', '/mandate']) {
+      expect((await app.request(path)).status).toBe(401);
+    }
+    const response = await app.request('/events', { headers: auth });
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toMatchObject([{ kind: 'tool_called', tool: 'transfer_token', input: null }]);
+    expect(bus.history()).toMatchObject([{ input: { internal: 'private value' } }]);
   });
 
   it('rejects missing or invalid credentials and unsupported media types before starting a run', async () => {
@@ -171,7 +184,7 @@ describe('agent API', () => {
 
     release('Moved 100 kUSDC to the treasury.');
     await runs.wait(id);
-    expect(await (await app.request(`/runs/${id}`)).json()).toMatchObject({ status: 'completed' });
+    expect(await (await app.request(`/runs/${id}`, { headers: auth })).json()).toMatchObject({ status: 'completed' });
     expect(bus.history({ runId: id }).map((event) => event.kind)).toEqual(['run_started', 'run_completed']);
   });
 
@@ -183,6 +196,7 @@ describe('agent API', () => {
       runs: undefined,
       mandate: undefined,
       status: { ...status, disabledReason: 'AGENT_PRIVATE_KEY is not set.' },
+      runApiToken,
       corsOrigin: frontendOrigin,
     });
     const response = await disabled.request('/runs', post('x'));
@@ -196,14 +210,14 @@ describe('agent API', () => {
     bus.publish({ kind: 'thought', text: 'second' });
     const controller = new AbortController();
     const response = await app.request('/events/stream', {
-      headers: { 'Last-Event-ID': '1' },
+      headers: { ...auth, 'Last-Event-ID': '1' },
       signal: controller.signal,
     });
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let text = '';
     setTimeout(() => bus.publish({ kind: 'thought', text: 'live' }), 20);
-    while (!text.includes('"live"')) {
+    while (!text.includes('id: 3')) {
       const { value, done } = await reader.read();
       if (done) break;
       text += decoder.decode(value);
@@ -211,8 +225,9 @@ describe('agent API', () => {
     controller.abort();
     expect(text).not.toContain('"first"');
     expect(text).toContain('id: 2');
-    expect(text).toContain('"second"');
-    expect(text).toContain('"live"');
+    expect(text).toContain('id: 3');
+    expect(text).not.toContain('"second"');
+    expect(text).not.toContain('"live"');
   });
 
   it('guards /events and SSE replay against invalid afterId, Last-Event-ID and limit values', async () => {
@@ -220,30 +235,30 @@ describe('agent API', () => {
     bus.publish({ kind: 'thought', text: 'one' });
     bus.publish({ kind: 'thought', text: 'two' });
 
-    expect((await app.request('/events?limit=0')).status).toBe(400);
-    expect((await app.request('/events?limit=-2')).status).toBe(400);
-    expect((await app.request('/events?limit=abc')).status).toBe(400);
+    expect((await app.request('/events?limit=0', { headers: auth })).status).toBe(400);
+    expect((await app.request('/events?limit=-2', { headers: auth })).status).toBe(400);
+    expect((await app.request('/events?limit=abc', { headers: auth })).status).toBe(400);
 
-    const invalidAfter = await app.request('/events?afterId=abc&limit=1');
+    const invalidAfter = await app.request('/events?afterId=abc&limit=1', { headers: auth });
     expect(invalidAfter.status).toBe(200);
-    expect(await invalidAfter.json()).toMatchObject([{ id: '2', text: 'two' }]);
+    expect(await invalidAfter.json()).toMatchObject([{ id: '2', text: 'Agent is planning the next action.' }]);
 
     const controller = new AbortController();
     const response = await app.request('/events/stream', {
-      headers: { 'Last-Event-ID': 'not-a-number' },
+      headers: { ...auth, 'Last-Event-ID': 'not-a-number' },
       signal: controller.signal,
     });
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let text = '';
-    while (!text.includes('"two"')) {
+    while (!text.includes('id: 2')) {
       const { value, done } = await reader.read();
       if (done) break;
       text += decoder.decode(value);
     }
     controller.abort();
-    expect(text).toContain('"one"');
-    expect(text).toContain('"two"');
+    expect(text).toContain('id: 1');
+    expect(text).toContain('id: 2');
   });
 
   it('logs unhandled errors server-side and returns a generic 500 response', async () => {
@@ -259,11 +274,12 @@ describe('agent API', () => {
       runs: undefined,
       mandate,
       logger,
+      runApiToken,
       status,
       corsOrigin: frontendOrigin,
     });
 
-    const response = await app.request(`/mandate?target=${agent}`);
+    const response = await app.request(`/mandate?target=${agent}`, { headers: auth });
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'Internal server error.' });
     expect(errorLog).toHaveBeenCalledTimes(1);
@@ -290,9 +306,12 @@ describe('agent API', () => {
       runApiToken,
     });
 
-    const list = (await (await app.request('/runs')).json()) as Array<{ id: string; status: string }>;
+    const list = (await (await app.request('/runs', { headers: auth })).json()) as Array<{
+      id: string;
+      status: string;
+    }>;
     expect(list).toMatchObject([
-      { id: 'interrupted-2', status: 'failed', error: 'Interrupted by service restart.' },
+      { id: 'interrupted-2', status: 'failed', error: 'Agent run failed.' },
       { id: 'done-1', status: 'completed', summary: 'Rebalanced.' },
     ]);
     const started = await app.request('/runs', post('New goal after restart'));
