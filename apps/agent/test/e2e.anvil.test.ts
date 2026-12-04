@@ -23,6 +23,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { deploymentSchema, type Deployment } from '@kai/shared';
 import { prepareTransfer } from '../src/actions/erc20.ts';
 import { createKaiTools } from '../src/agent/tools.ts';
+import { HcsAuditService } from '../src/audit/hcs.ts';
 import { bootstrapPrincipal } from '../src/chain/bootstrap.ts';
 import { createChainContext, type ChainContext } from '../src/chain/clients.ts';
 import { ExecutionService } from '../src/chain/execution.ts';
@@ -57,7 +58,14 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
   const logger = createLogger('silent');
 
   const execution = (enforcementDemo: boolean) =>
-    new ExecutionService({ chain, mandate, bus, logger, enforcementDemo });
+    new ExecutionService({
+      chain,
+      mandate,
+      bus,
+      logger,
+      enforcementDemo,
+      tokens: new TokenService(chain.publicClient, { kUSDC: token }),
+    });
 
   beforeAll(async () => {
     anvil = spawn('anvil', ['--port', String(PORT), '--hardfork', 'prague', '--silent'], {
@@ -216,21 +224,53 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(result).toMatchObject({ status: 'blocked', stage: 'preflight', reason: 'OVER_TX_CAP' });
   });
 
-  it('lets the chain revert the same call when the agent skips its own checks (enforcement demo)', async () => {
+  it('lets the chain revert the same call when the agent skips its own checks (enforcement demo) and correlates HCS', async () => {
     const before = await balanceOf(TREASURY);
-    const result = await execution(true).execute(
-      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('1500', 18) }),
-      { principal: principal.address, executor: principal.address, runId: 'demo' },
-    );
-    expect(result).toMatchObject({ status: 'blocked', stage: 'onchain', reason: 'OVER_TX_CAP' });
-    expect(result.status === 'blocked' && result.hash).toBeTruthy();
-    expect(await balanceOf(TREASURY)).toBe(before);
-    expect(bus.history({ runId: 'demo' }).map((event) => event.kind)).toEqual([
-      'tx_pending',
-      'tx_submitted',
-      'tx_confirmed',
-      'tx_blocked',
-    ]);
+    let seq = 0;
+    const audit = new HcsAuditService({
+      bus,
+      logger,
+      retryBaseDelayMs: 0,
+      publisher: {
+        topicId: '0.0.999999',
+        publish: async () => ({ topicId: '0.0.999999', sequenceNumber: String(++seq) }),
+      },
+    });
+    const stopAudit = audit.start();
+    try {
+      const result = await execution(true).execute(
+        prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('1500', 18) }),
+        { principal: principal.address, executor: principal.address, runId: 'demo' },
+      );
+      await audit.flush();
+      expect(result).toMatchObject({
+        status: 'blocked',
+        stage: 'onchain',
+        reason: 'OVER_TX_CAP',
+        reasonSource: 'parent_block_replay',
+        amountFormatted: '1500',
+        perTransactionCapFormatted: '1000',
+        treasuryBalanceFormatted: '100',
+      });
+      expect(result.status === 'blocked' && result.hash).toBeTruthy();
+      expect(await balanceOf(TREASURY)).toBe(before);
+      expect(bus.history({ runId: 'demo' }).map((event) => event.kind)).toEqual([
+        'tx_pending',
+        'tx_submitted',
+        'tx_confirmed',
+        'tx_blocked',
+        'audit_published',
+      ]);
+      expect(bus.history({ runId: 'demo' }).at(-1)).toMatchObject({
+        kind: 'audit_published',
+        outcome: 'reverted',
+        reason: 'OVER_TX_CAP',
+        reasonSource: 'parent_block_replay',
+        topicId: '0.0.999999',
+      });
+    } finally {
+      stopAudit();
+    }
   });
 
   it('reports the bucket to the model and blocks spending until capacity refills', async () => {

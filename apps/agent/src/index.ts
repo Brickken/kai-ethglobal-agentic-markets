@@ -3,16 +3,19 @@ import { resolve } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { replayTransfers } from '@kai/sim';
 import { serve } from '@hono/node-server';
-import { standaloneExecutorFactoryAbi, supportsEip7702 } from '@kai/shared';
+import { hederaMirrorNodeUrl, standaloneExecutorFactoryAbi, supportsEip7702 } from '@kai/shared';
+import type { Address } from 'viem';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
 import { RunManager } from './agent/runs.ts';
 import { startIntervalTrigger } from './agent/intervalTrigger.ts';
 import { createKaiTools } from './agent/tools.ts';
 import { createApp } from './api/server.ts';
+import { HcsAuditService, HieroHcsPublisher } from './audit/hcs.ts';
 import { createChainContext } from './chain/clients.ts';
 import { loadDeployments } from './chain/deployments.ts';
 import { ExecutionService } from './chain/execution.ts';
+import { HederaMirrorClient } from './chain/hederaMirror.ts';
 import { MandateService } from './chain/mandate.ts';
 import { TokenService } from './chain/tokens.ts';
 import { loadConfig, repoRoot } from './config.ts';
@@ -32,6 +35,22 @@ const chain = createChainContext({
 const bus = new EventBus(new JsonlEventStore(config.eventsFile));
 const mandate = deployment ? new MandateService(chain.publicClient, deployment.agentMandate) : undefined;
 const tokens = new TokenService(chain.publicClient, deployment?.tokens ?? {});
+const mirrorUrl = config.hederaMirrorNodeUrl ?? hederaMirrorNodeUrl(config.chainId);
+const mirrorNode = mirrorUrl ? new HederaMirrorClient(mirrorUrl) : undefined;
+
+let audit: HcsAuditService | undefined;
+if (config.hcs) {
+  const publisher = new HieroHcsPublisher({
+    topicId: config.hcs.topicId,
+    operatorId: config.hcs.operatorId,
+    operatorKey: config.hcs.operatorKey,
+  });
+  audit = new HcsAuditService({ bus, publisher, logger });
+  audit.start();
+  void audit.retryPending().catch((error) => {
+    logger.warn({ err: error }, 'Startup HCS audit retry failed');
+  });
+}
 
 const disabledReason = !deployment
   ? `No deployment for chain ${config.chainId} in ${config.deploymentsDir}. Run the Foundry deploy script first.`
@@ -43,18 +62,34 @@ const disabledReason = !deployment
         ? 'KAI_RUN_API_TOKEN is not set.'
         : undefined;
 
-let runs: RunManager | undefined;
-if (deployment && mandate && chain.agent && config.principalAddress && config.runApiToken) {
-  const principal = config.principalAddress;
-  const executor = supportsEip7702(config.chainId)
-    ? principal
+let executor: Address | undefined;
+if (deployment && config.principalAddress) {
+  executor = supportsEip7702(config.chainId)
+    ? config.principalAddress
     : await chain.publicClient.readContract({
         address: deployment.standaloneExecutorFactory,
         abi: standaloneExecutorFactoryAbi,
         functionName: 'executorOf',
-        args: [principal],
+        args: [config.principalAddress],
       });
-  const execution = new ExecutionService({ chain, mandate, bus, logger, enforcementDemo: config.enforcementDemo });
+}
+
+let runs: RunManager | undefined;
+if (deployment && mandate && chain.agent && config.principalAddress && config.runApiToken && executor) {
+  const principal = config.principalAddress;
+  const execution = new ExecutionService({
+    chain,
+    mandate,
+    bus,
+    logger,
+    enforcementDemo: config.enforcementDemo,
+    tokens,
+    mirrorNode,
+  });
+  // Recover any pending or unexplained reverted transaction persisted before a service restart.
+  void execution.reconcilePending().catch((error) => {
+    logger.warn({ err: error }, 'Startup transaction reconciliation failed');
+  });
   const systemPrompt = buildSystemPrompt({
     chainName: chain.chain.name,
     chainId: config.chainId,
@@ -110,6 +145,8 @@ const app = createApp({
   bus,
   runs,
   mandate,
+  tokens,
+  audit,
   logger,
   corsOrigin: config.corsOrigin,
   ...(replayAvailable
@@ -123,9 +160,14 @@ const app = createApp({
     chainId: config.chainId,
     agent: chain.agent?.address,
     principal: config.principalAddress,
+    executor,
     model: config.model,
     registry: deployment?.agentMandate,
     tokens: tokens.known,
+    treasuryTransfer: config.treasuryTransfer,
+    hcs: audit
+      ? { enabled: true, topicId: audit.topicId, topicExplorerUrl: audit.topicExplorerUrl }
+      : { enabled: false },
     enforcementDemo: config.enforcementDemo,
     disabledReason,
   },
@@ -134,7 +176,12 @@ const app = createApp({
 let stopTrigger: (() => void) | undefined;
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   logger.info(
-    { url: `http://${info.address}:${info.port}`, chainId: config.chainId, model: config.model },
+    {
+      url: `http://${info.address}:${info.port}`,
+      chainId: config.chainId,
+      model: config.model,
+      hcsTopicId: audit?.topicId,
+    },
     'Kai agent API listening',
   );
   if (runs && config.trigger) {
@@ -145,6 +192,7 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     stopTrigger?.();
+    audit?.stop();
     logger.info({ signal }, 'shutting down');
     server.close(() => process.exit(0));
   });
