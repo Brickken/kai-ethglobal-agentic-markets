@@ -50,6 +50,7 @@ export function RunHistory() {
                 >
                   <span>{run.goal}</span>
                   <small>
+                    {run.source && (run.source === 'interval' ? 'Scheduled · ' : 'Manual · ')}
                     {run.status} · <time dateTime={run.startedAt}>{run.startedAt.slice(11, 19)} UTC</time>
                   </small>
                 </button>
@@ -65,7 +66,9 @@ export function RunHistory() {
           </section>
         </div>
       ) : (
-        connection === 'live' && <p className={styles.muted}>No runs yet. Submit a goal to start the timeline.</p>
+        connection === 'live' && (
+          <p className={styles.muted}>No runs yet. Run a goal or wait for the next scheduled run.</p>
+        )
       )}
     </div>
   );

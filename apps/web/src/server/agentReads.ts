@@ -2,11 +2,13 @@ import 'server-only';
 
 import { addressSchema, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { z } from 'zod';
+import { intervalTriggerSchema } from '@/schedule/intervalSchedule';
 import { type AgentRead, parseAgentJson, requestAgent } from './agentTransport';
 
 const healthSchema = z.object({
   chainId: z.number().int().positive(),
   runsEnabled: z.boolean(),
+  intervalTrigger: intervalTriggerSchema,
   agent: addressSchema.optional(),
   principal: addressSchema.optional(),
   executor: addressSchema.optional(),

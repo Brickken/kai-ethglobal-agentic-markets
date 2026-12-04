@@ -1,5 +1,6 @@
 import { kaiEventSchema, txHashSchema } from '@kai/shared';
 import { z } from 'zod';
+import { runSourceSchema } from '@/schedule/intervalSchedule';
 
 export const runIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const eventCursorSchema = z
@@ -15,6 +16,7 @@ export const runSchema = z.object({
   goal: z.string(),
   status: z.enum(['running', 'completed', 'failed']),
   startedAt: z.iso.datetime(),
+  source: runSourceSchema,
   finishedAt: z.iso.datetime().optional(),
   summary: z.string().optional(),
   error: z.string().optional(),

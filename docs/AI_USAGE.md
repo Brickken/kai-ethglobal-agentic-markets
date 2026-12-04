@@ -42,6 +42,8 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 | 2026-12-04 | Kai HCS run evidence | Codex connected the authenticated evidence endpoint, rendered live HCS messages, and checked evidence against the selected run’s receipts and audit events. | Pending team review |
 
+| 2026-12-04 | Kai autonomous trigger dashboard | Codex added read-only schedule and run-origin presentation, and documented the Anvil rehearsal and the required agent API status fields. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

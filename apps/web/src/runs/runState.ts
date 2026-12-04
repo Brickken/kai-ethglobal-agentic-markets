@@ -45,11 +45,13 @@ export function runHistory(records: readonly Run[], events: readonly RunEvent[])
 export function pendingTransaction(events: readonly RunEvent[], chainId?: number) {
   const pending = new Map<string, Extract<RunEvent, { kind: 'tx_pending' | 'tx_submitted' }>>();
   for (const event of events) {
-    if (chainId !== undefined && event.chainId !== undefined && event.chainId !== chainId) continue;
+    const hasChainContext = chainId !== undefined && event.chainId !== undefined;
+    if (hasChainContext && event.chainId !== chainId) continue;
+
     if (event.kind === 'tx_pending' || event.kind === 'tx_submitted') pending.set(event.hash.toLowerCase(), event);
-    if (event.kind === 'tx_confirmed' || (event.kind === 'tx_blocked' && event.stage === 'onchain')) {
-      if (event.hash) pending.delete(event.hash.toLowerCase());
-    }
+    const revertedOnChain = event.kind === 'tx_blocked' && event.stage === 'onchain';
+    const finished = event.kind === 'tx_confirmed' || revertedOnChain;
+    if (finished && event.hash) pending.delete(event.hash.toLowerCase());
   }
   return [...pending.values()].at(-1);
 }

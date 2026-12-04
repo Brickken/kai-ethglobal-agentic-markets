@@ -30,41 +30,65 @@ export function useRunWorkspace(chainId: number, initialRunId: string | undefine
   useEffect(() => {
     const controller = new AbortController();
     let stream: EventSource | undefined;
-    let refreshOnConnect = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let connectedBefore = false;
+    let reconnectAttempt = 0;
+    let cursor = 0;
+
+    function connect() {
+      if (controller.signal.aborted) return;
+      const source = new EventSource(`/api/kai/events/stream?afterId=${cursor}`);
+      stream = source;
+      source.onopen = () => {
+        reconnectAttempt = 0;
+        setConnection('live');
+        if (connectedBefore) {
+          fetch('/api/kai/runs', { signal: controller.signal, cache: 'no-store' })
+            .then(async (response) => {
+              if (!response.ok) return;
+              const latest = runListSchema.safeParse(await response.json());
+              if (latest.success && !controller.signal.aborted) setRuns(latest.data);
+            })
+            .catch(() => undefined);
+        }
+        connectedBefore = true;
+      };
+      source.onmessage = ({ data }) => {
+        try {
+          const event = decodeEvent(JSON.parse(data));
+          if (!event) return;
+          cursor = Math.max(cursor, Number(event.id));
+          setEvents((current) => mergeEvents(current, [event]));
+          if (changesMandateState(event)) router.refresh();
+        } catch {
+          // Ignore an invalid frame and keep consuming the stream.
+        }
+      };
+      source.onerror = () => {
+        if (controller.signal.aborted) return;
+        if (source.readyState !== EventSource.CLOSED) {
+          setConnection('reconnecting');
+          return;
+        }
+        // A proxy error can close EventSource permanently during an agent restart.
+        // Recreate it from the last accepted cursor once the agent is reachable.
+        if (reconnectAttempt >= 4) {
+          setConnection('offline');
+          return;
+        }
+        setConnection('reconnecting');
+        reconnectTimer = setTimeout(connect, 750 * 2 ** reconnectAttempt++);
+      };
+    }
 
     fetchHistory(controller.signal)
       .then(({ runs: history, events: past, afterId }) => {
         if (controller.signal.aborted) return;
         setRuns(history);
         setEvents(past);
+        cursor = afterId;
         setConnection('connecting');
-        stream = new EventSource(`/api/kai/events/stream?afterId=${afterId}`);
-        stream.onopen = () => {
-          setConnection('live');
-          if (refreshOnConnect) {
-            fetch('/api/kai/runs', { signal: controller.signal, cache: 'no-store' })
-              .then(async (response) => {
-                if (!response.ok) return;
-                const latest = runListSchema.safeParse(await response.json());
-                if (latest.success && !controller.signal.aborted) setRuns(latest.data);
-              })
-              .catch(() => undefined);
-          }
-          refreshOnConnect = true;
-        };
-        stream.onmessage = ({ data }) => {
-          try {
-            const event = decodeEvent(JSON.parse(data));
-            if (!event) return;
-            setEvents((current) => mergeEvents(current, [event]));
-            if (changesMandateState(event)) router.refresh();
-          } catch {
-            // Ignore an invalid frame and keep consuming the stream.
-          }
-        };
-        stream.onerror = () => {
-          setConnection(stream?.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
-        };
+        connect();
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -74,6 +98,7 @@ export function useRunWorkspace(chainId: number, initialRunId: string | undefine
 
     return () => {
       controller.abort();
+      clearTimeout(reconnectTimer);
       stream?.close();
     };
   }, [revision, router]);
@@ -97,7 +122,8 @@ export function useRunWorkspace(chainId: number, initialRunId: string | undefine
   }
 
   async function start(goal: string) {
-    if (!ready || activeRun || unresolvedHash || submitting.current) return;
+    if (!ready || submitting.current) return;
+    if (activeRun || unresolvedHash) return;
     submitting.current = true;
     setSending(true);
     setSubmissionError(undefined);
