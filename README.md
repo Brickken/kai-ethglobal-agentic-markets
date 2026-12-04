@@ -157,6 +157,13 @@ checks the principal's EIP-7702 delegation. With the contracts in PR #2, the sta
 factory's address for the principal is deployed, belongs to that principal and can record execution. The
 enforcement demo still performs these identity checks.
 
+## Interval trigger
+
+Set `KAI_TRIGGER_INTERVAL_MS` and `KAI_TRIGGER_GOAL` in the agent environment to schedule a recurring goal.
+The first tick comes after one interval. Leave both unset for manual runs. The timer only starts when runs are
+enabled. Ticks are skipped while another run is starting or running, or while a previous transaction has no
+receipt. The trigger calls the same run admission code as `POST /runs` and does not queue missed ticks.
+
 ## Transaction recovery and DEX limits
 
 Run a single agent process with write access to its persistent `KAI_EVENTS_FILE`. The process persists the signed

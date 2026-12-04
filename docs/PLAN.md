@@ -73,14 +73,15 @@ liquidity, collect and add liquidity as separate mandate-checked calls, and requ
    or block. If the user changes the limits, replay the preview before the principal signs the mandate and
    any approvals from their wallet. The preview runs in a local EVM, with an optional Ethereum-only fork.
 5. **Run.** Submit the goal through the UI server using `POST /runs` after the principal signs. Each deployment
-   currently runs one agent on one chain, with one active run at a time. Start with a manual trigger.
+   currently runs one agent on one chain, with one active run at a time. Validate the manual flow first, then
+   enable the interval trigger using the same run admission and pending receipt guard.
 6. **Supervise.** Stream decisions and outcomes via `GET /events/stream`, filtered by the run ID returned by
    `POST /runs`. Refresh the mandate via `GET /mandate` to show the remaining bucket, validity, freeze and revoke
    state. Limit changes, freeze and revoke are wallet actions. Add HCS receipts to the timeline once the audit
    integration is available.
 
 The first UI demo uses a demo token on one chain and shows both an allowed transfer and a rate-limited transfer.
-ENS registration, ERC-8004 registration, SaucerSwap, automatic triggers and HCS receipts are separate implementation tasks.
+ENS registration, ERC-8004 registration, SaucerSwap, market triggers and HCS receipts are separate implementation tasks.
 
 ## Architecture
 
@@ -102,7 +103,7 @@ flowchart TD
     Wizard -.->|Sign target mandates and any token approvals| Ethereum["RAMS on local Ethereum fork"]
     Wizard -.-> Vault["Principal's StandaloneExecutor on Hedera"]
     Vault -.-> Hedera["RAMS and SaucerSwap on Hedera Testnet"]
-    Triggers["Scheduled or market triggers"] -.-> Runtime
+    Triggers["Optional interval trigger"] --> Runtime
     MCP["Optional MCP endpoint advertised through ENS"] -.-> Runtime
     Runtime --> Executor["Execution service"]
     Executor -->|Principal's EIP-7702 account| Ethereum
