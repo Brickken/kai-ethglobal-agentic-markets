@@ -1,13 +1,15 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runListSchema, type Run, type RunEvent } from './contracts';
 import { fetchHistory, submitRun } from './runClient';
-import { decodeEvent, mergeEvents, pendingTransaction, runHistory } from './runState';
+import { changesMandateState, decodeEvent, mergeEvents, pendingTransaction, runHistory } from './runState';
 
 type Connection = 'loading' | 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 export function useRunWorkspace(chainId: number, initialRunId: string | undefined) {
+  const router = useRouter();
   const [runs, setRuns] = useState<Run[]>([]);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [selectedId, setSelectedId] = useState(initialRunId);
@@ -53,7 +55,9 @@ export function useRunWorkspace(chainId: number, initialRunId: string | undefine
         stream.onmessage = ({ data }) => {
           try {
             const event = decodeEvent(JSON.parse(data));
-            if (event) setEvents((current) => mergeEvents(current, [event]));
+            if (!event) return;
+            setEvents((current) => mergeEvents(current, [event]));
+            if (changesMandateState(event)) router.refresh();
           } catch {
             // Ignore an invalid frame and keep consuming the stream.
           }
@@ -72,7 +76,7 @@ export function useRunWorkspace(chainId: number, initialRunId: string | undefine
       controller.abort();
       stream?.close();
     };
-  }, [revision]);
+  }, [revision, router]);
 
   const history = useMemo(() => runHistory(runs, events), [runs, events]);
   const activeRun = history.find((run) => run.status === 'running');

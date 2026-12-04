@@ -54,6 +54,18 @@ export function pendingTransaction(events: readonly RunEvent[], chainId?: number
   return [...pending.values()].at(-1);
 }
 
+type TransactionEvent = Extract<RunEvent, { kind: 'tx_pending' | 'tx_submitted' | 'tx_confirmed' | 'tx_blocked' }>;
+
+const transactionKinds = new Set<RunEvent['kind']>(['tx_pending', 'tx_submitted', 'tx_confirmed', 'tx_blocked']);
+
+export function isTransactionEvent(event: RunEvent): event is TransactionEvent {
+  return transactionKinds.has(event.kind);
+}
+
+export function changesMandateState(event: RunEvent) {
+  return event.kind === 'tx_confirmed' || event.kind === 'run_completed';
+}
+
 export interface ITimelineEntry {
   key: string;
   event: RunEvent;
@@ -64,7 +76,7 @@ export function timelineEntries(events: readonly RunEvent[]) {
   const entries = new Map<string, ITimelineEntry>();
   for (const event of events) {
     if (event.kind === 'thought') continue;
-    const key = 'hash' in event && event.hash ? event.hash.toLowerCase() : event.id;
+    const key = isTransactionEvent(event) && event.hash ? event.hash.toLowerCase() : event.id;
     const previous = entries.get(key);
     const blockNumber = event.kind === 'tx_confirmed' ? event.blockNumber : previous?.blockNumber;
     entries.set(key, { key, event, blockNumber });

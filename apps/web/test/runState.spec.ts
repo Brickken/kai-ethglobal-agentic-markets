@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent } from '../src/runs/contracts';
 import {
+  changesMandateState,
   decodeEvent,
   eventSnapshot,
   mergeEvents,
@@ -23,6 +24,14 @@ const start = {
 } as const;
 const submitted = { ...base, id: '9', kind: 'tx_submitted', hash, target: address, action: '0x12345678' } as const;
 const confirmed = { ...base, id: '10', kind: 'tx_confirmed', hash, blockNumber: '12', status: 'success' } as const;
+const audit = {
+  ...base,
+  auditKey: 'audit-1',
+  sourceEventId: '10',
+  outcome: 'executed',
+  hash,
+  topicId: '0.0.1',
+} as const;
 
 function event(input: unknown): RunEvent {
   const parsed = decodeEvent(input);
@@ -37,7 +46,7 @@ describe('run timeline recovery', () => {
   });
 
   it('replays from the latest cursor even when unsupported event kinds are present', () => {
-    const snapshot = eventSnapshot([start, submitted, { ...base, id: '11', kind: 'audit_published' }]);
+    const snapshot = eventSnapshot([start, submitted, { ...base, id: '11', kind: 'future_kind' }]);
     expect(snapshot.afterId).toBe(11);
     expect(snapshot.events.map(({ id }) => id)).toEqual(['1', '9']);
   });
@@ -91,6 +100,23 @@ describe('run timeline recovery', () => {
       hash,
     });
     expect(timelineEntries([reverted, reason])).toEqual([{ key: hash, event: reason, blockNumber: '12' }]);
+  });
+
+  it('keeps the transaction row when its HCS audit record shares the hash', () => {
+    const receipt = event(confirmed);
+    const published = event({ ...audit, id: '11', kind: 'audit_published', sequenceNumber: '1' });
+    const failed = event({ ...audit, id: '12', kind: 'audit_failed', attempts: 3, error: 'HCS unavailable' });
+    expect(timelineEntries([receipt, published, failed])).toEqual([
+      { key: hash, event: receipt, blockNumber: '12' },
+      { key: '11', event: published, blockNumber: undefined },
+      { key: '12', event: failed, blockNumber: undefined },
+    ]);
+  });
+
+  it('refreshes mandate balances only after a receipt or a finished run', () => {
+    expect(changesMandateState(event(confirmed))).toBe(true);
+    expect(changesMandateState(event({ ...base, id: '11', kind: 'run_completed', summary: 'Done.' }))).toBe(true);
+    expect(changesMandateState(event(submitted))).toBe(false);
   });
 
   it('advances a run completed during the initial history fetch', () => {

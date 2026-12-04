@@ -1,5 +1,5 @@
 import type { RunEvent } from './contracts';
-import { timelineEntries, type ITimelineEntry } from './runState';
+import { isTransactionEvent, timelineEntries, type ITimelineEntry } from './runState';
 import styles from './runs.module.css';
 
 const reasonLabels = {
@@ -30,13 +30,17 @@ function eventLabel(event: RunEvent) {
       return event.status === 'success' ? 'Transaction confirmed' : 'Transaction reverted';
     case 'tx_blocked':
       return event.stage === 'onchain' ? 'Transaction reverted' : 'Transfer blocked';
+    case 'audit_published':
+      return 'HCS audit published';
+    case 'audit_failed':
+      return 'HCS audit failed';
     default:
       return 'Agent activity';
   }
 }
 
 function eventTone(event: RunEvent) {
-  if (event.kind === 'tx_blocked' || event.kind === 'run_failed') return 'bad';
+  if (event.kind === 'tx_blocked' || event.kind === 'run_failed' || event.kind === 'audit_failed') return 'bad';
   if (event.kind === 'tx_confirmed') return event.status === 'success' ? 'ok' : 'bad';
   if (event.kind === 'tx_submitted' || event.kind === 'tx_pending') return 'pending';
   return undefined;
@@ -55,7 +59,7 @@ function explorerLink(value: string | undefined) {
 const amount = (value: string, symbol: string | undefined) => (symbol ? `${value} ${symbol}` : value);
 
 function TransactionDetails({ event, blockNumber }: { event: RunEvent; blockNumber?: string }) {
-  if (!('hash' in event)) return null;
+  if (!isTransactionEvent(event)) return null;
   const link = explorerLink(event.explorerUrl);
   const source =
     event.kind === 'tx_blocked'
