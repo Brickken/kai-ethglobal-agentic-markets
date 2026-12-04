@@ -268,10 +268,35 @@
   mix-blend-mode: screen;
 }
 
-/* Inset the dojo robots so their silhouettes stay on screen. */
-[data-theme='dojo'] .palmLeft {
+.dojoRobots {
+  position: absolute;
+  inset: auto 0 24%;
+  height: min(46vh, 30vw);
+  color: var(--palm);
+}
+
+.dojoLeft,
+.dojoRight {
+  position: absolute;
+  bottom: 0;
+  height: 100%;
+}
+
+.dojoLeft {
   left: 7%;
 }
-[data-theme='dojo'] .palmRight {
+
+.dojoRight {
   right: 6%;
+  transform: scaleX(-1);
+}
+
+.dojoRobots svg {
+  display: block;
+  width: auto;
+  height: 100%;
+}
+
+.dojoRobots [data-dojo-fighter] {
+  height: 100%;
 }

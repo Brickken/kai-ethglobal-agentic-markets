@@ -1,5 +1,7 @@
 # Kai dashboard
 
+See the [operator guide and verification record](../../docs/DASHBOARD_OPERATOR_GUIDE.md) for what each window does, the Anvil demo walkthrough, and the remaining Hedera and Uniswap checks.
+
 From the monorepo root, install the workspace and start the dashboard.
 
 ```bash

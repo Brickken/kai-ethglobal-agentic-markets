@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { OperatorConsole, type IConsoleSnapshot } from './OperatorConsole';
+import { WindowWorkspace } from './windows/WindowWorkspace';
 import styles from './dashboard.module.css';
 
 interface IPanelProps {
@@ -51,6 +52,7 @@ export function DashboardPanels({
   overview,
   mandate,
   audit,
+  schedule,
   consoleSnapshot,
   runControls,
   history,
@@ -59,6 +61,7 @@ export function DashboardPanels({
   overview: ReactNode;
   mandate: ReactNode;
   audit?: ReactNode;
+  schedule?: ReactNode;
   consoleSnapshot?: IConsoleSnapshot;
   runControls?: ReactNode;
   history?: ReactNode;
@@ -67,31 +70,30 @@ export function DashboardPanels({
   return (
     <>
       <h1 className={styles.title}>Kai operator dashboard</h1>
-      <div className={styles.grid}>
-        <Panel id="run" title="Kai · CRT terminal">
-          <OperatorConsole snapshot={consoleSnapshot} timelineStatus={timelineStatus} />
-          {runControls ?? (
-            <div className={styles.runControls}>
-              <button type="button" className={styles.button} disabled>
-                Run once
-              </button>
-              <p>Connect an agent deployment to start a run.</p>
-            </div>
-          )}
-        </Panel>
-        <Panel id="overview" title="Overview">
-          {overview}
-        </Panel>
-        <Panel id="mandate" title="Mandate">
-          {mandate}
-        </Panel>
-        <Panel id="history" title="History & live timeline">
-          {history ?? <p>Run history and transaction events will appear here.</p>}
-        </Panel>
-        <Panel id="audit" title="HCS audit trail">
-          {audit ?? <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>}
-        </Panel>
-      </div>
+      <WindowWorkspace
+        panels={{
+          run: (
+            <>
+              <OperatorConsole snapshot={consoleSnapshot} timelineStatus={timelineStatus} />
+              {runControls ?? (
+                <div className={styles.runControls}>
+                  <button type="button" className={styles.button} disabled>
+                    Run once
+                  </button>
+                  <p>Connect an agent deployment to start a run.</p>
+                </div>
+              )}
+            </>
+          ),
+          overview,
+          mandate,
+          schedule: schedule ?? <p>Connect an agent deployment to view the trigger.</p>,
+          history: history ?? <p>Run history and transaction events will appear here.</p>,
+          audit: audit ?? (
+            <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>
+          ),
+        }}
+      />
     </>
   );
 }

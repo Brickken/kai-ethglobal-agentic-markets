@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import { AuthButton } from '@/dashboard/AuthButton';
 import { ConnectedDashboard } from '@/dashboard/ConnectedDashboard';
-import { DashboardPanels, Panel } from '@/dashboard/DashboardPanels';
+import { Panel } from '@/dashboard/DashboardPanels';
 import { DashboardShell } from '@/dashboard/DashboardShell';
 import styles from '@/dashboard/dashboard.module.css';
 import { runIdSchema } from '@/runs/contracts';
@@ -18,7 +18,7 @@ export default async function Home({ searchParams }: PageProps<'/'>) {
   const access = await getOperatorAccess(await headers());
   if (access.status !== 'authorized') {
     return (
-      <DashboardShell showNavigation={false}>
+      <DashboardShell wide={false}>
         <h1 className={styles.title}>Kai operator dashboard</h1>
         <Panel id="sign-in" title="Operator access">
           <div className={styles.signIn}>
@@ -46,11 +46,9 @@ export default async function Home({ searchParams }: PageProps<'/'>) {
     >
       <Suspense
         fallback={
-          <DashboardPanels
-            overview={<p role="status">Loading agent status…</p>}
-            mandate={<p>Loading mandate…</p>}
-            consoleSnapshot={{ status: 'Loading agent and mandate…' }}
-          />
+          <Panel id="dashboard-loading" title="Kai operator dashboard">
+            <p role="status">Loading agent and mandate…</p>
+          </Panel>
         }
       >
         <ConnectedDashboard initialRunId={initialRunId.data} />

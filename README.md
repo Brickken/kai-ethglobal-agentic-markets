@@ -103,7 +103,7 @@ holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the princ
 
 ## Web app (`apps/web`)
 
-See the [dashboard README](apps/web/README.md) for workspace startup and verification.
+See the [dashboard README](apps/web/README.md) for setup and the [operator guide](docs/DASHBOARD_OPERATOR_GUIDE.md) for the demo walkthrough and verification record.
 
 Keep the agent API on a loopback interface or a private network accessible only to the UI server. Authenticate all
 dashboard API requests on the UI server and attach the agent bearer token there. For the timeline, use a same-origin

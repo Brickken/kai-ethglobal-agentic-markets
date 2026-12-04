@@ -44,6 +44,10 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 | 2026-12-04 | Kai autonomous trigger dashboard | Codex added read-only schedule and run-origin presentation, and documented the Anvil rehearsal and the required agent API status fields. | Pending team review |
 
+| 2026-12-04 | Kai dashboard windows | Codex adapted the existing timeline simulator’s window interactions, including pointer and keyboard movement, folding, dock restoration, and responsive stacking. | Pending team review |
+
+| 2026-12-04 | Kai Dojo and demo handoff | Codex added scoped cartwheel animation for the existing Dojo robots and wrote the English operator guide and verification record. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

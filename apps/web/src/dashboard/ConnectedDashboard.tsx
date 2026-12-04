@@ -163,13 +163,8 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
         }
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
-        overview={
-          <>
-            <NetworkDetails health={health.data} />
-            <h3>Autonomous trigger</h3>
-            <ScheduleDetails trigger={health.data.intervalTrigger} />
-          </>
-        }
+        overview={<NetworkDetails health={health.data} />}
+        schedule={<ScheduleDetails trigger={health.data.intervalTrigger} />}
         mandate={mandatePanel}
         consoleSnapshot={{
           status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',
