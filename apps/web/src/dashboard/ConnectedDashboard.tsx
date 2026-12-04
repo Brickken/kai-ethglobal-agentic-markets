@@ -2,6 +2,7 @@ import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
+import { scheduleDescription } from '@/schedule/intervalSchedule';
 import { RunAudit } from '@/audit/RunAudit';
 import { MandateBuilder } from '@/mandates/MandateBuilder';
 import { treasuryTransferContext } from '@/skills/treasuryTransfer';
@@ -158,7 +159,19 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
         }
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
-        overview={<NetworkDetails health={health.data} />}
+        overview={
+          <>
+            <NetworkDetails health={health.data} />
+            <h3>Autonomous trigger</h3>
+            <p>{scheduleDescription(health.data.intervalTrigger)}</p>
+            {health.data.intervalTrigger?.status === 'enabled' && health.data.intervalTrigger.nextRunAt && (
+              <p>
+                Next scheduled run{' '}
+                <time dateTime={health.data.intervalTrigger.nextRunAt}>{health.data.intervalTrigger.nextRunAt}</time>
+              </p>
+            )}
+          </>
+        }
         mandate={mandatePanel}
         consoleSnapshot={{
           status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',

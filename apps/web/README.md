@@ -44,3 +44,17 @@ hash stays visible until a receipt is observed. Reconnecting the live feed resum
 reads history during recovery and only submits a new goal when the operator explicitly presses **Run once**.
 
 Run the frontend regression tests with `pnpm --filter @kai/web test`.
+
+## Rehearse scheduled runs on Anvil
+
+Configure the **Node agent** with `KAI_TRIGGER_INTERVAL_MS` and `KAI_TRIGGER_GOAL`. Use the
+funded Anvil rehearsal deployment and its RAMS-limited test token. Start the agent and dashboard,
+sign in as an operator, and leave **History & live timeline** open through an interval. Check
+that a run appears without pressing **Run once**. Start a manual run during a pending receipt to
+exercise the same backend admission guard. Stop the agent at the end of the rehearsal.
+
+The current backend does not report its schedule or run origin. The dashboard renders
+schedule status once `GET /health` includes `intervalTrigger` with `status: "enabled"`,
+`intervalMs` and optional `nextRunAt`, or `status: "disabled"`. Run records can include
+`source: "manual"` or `source: "interval"` once the agent records the origin. Schedule
+management remains process configuration until the agent provides an authenticated API.
