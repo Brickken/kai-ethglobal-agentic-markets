@@ -109,6 +109,10 @@ Keep the agent API on a loopback interface or a private network accessible only 
 dashboard API requests on the UI server and attach the agent bearer token there. For the timeline, use a same-origin
 authenticated EventSource route, forward `Last-Event-ID`, and stream the response without buffering or caching.
 
+For clients that connect directly to the agent in local development, set `CORS_ORIGIN` to the exact UI origin when it
+varies from `http://localhost:3000`. The Next.js proxy calls the agent from the server. The dashboard event feed exposes
+tool names and a generic planning status. Raw tool arguments and model reasoning stay in the agent.
+
 `@kai/shared` gives the web app the contract ABIs for wagmi and viem, the chains with explorer links, the EIP-712 domain
 and types for the mandate grant signature, and the zod schema of the event feed. Its `typecheck` also compiles it with
 the Next.js default compiler options (`packages/shared/tsconfig.web.json`), so a change that would break the web build
