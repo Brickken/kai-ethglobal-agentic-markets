@@ -84,13 +84,16 @@ if (mandate && chain.agent && config.principalAddress && config.runApiToken) {
 }
 
 const contractsDir = resolve(repoRoot, 'contracts');
+const replayAvailable =
+  existsSync(resolve(contractsDir, 'script', 'ReplayTransfers.s.sol')) &&
+  existsSync(resolve(contractsDir, 'src', 'rams', 'AgentMandate.sol'));
 const app = createApp({
   bus,
   runs,
   mandate,
   logger,
   corsOrigin: config.corsOrigin,
-  ...(existsSync(resolve(contractsDir, 'script', 'ReplayTransfers.s.sol'))
+  ...(replayAvailable
     ? {
         replayTransfers: (preview) =>
           replayTransfers(preview, { contractsDir, ethereumRpcUrl: config.simulationEthereumRpcUrl }),

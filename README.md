@@ -144,7 +144,9 @@ mandate reason), `run_completed`, `run_failed`.
 
 The wizard collects a goal and draft limits, previews the planned transfers, then asks the principal to sign.
 Call `POST /simulations/transfers` from the UI server with the same bearer token used for `POST /runs`.
-Forge must be on the agent service's `PATH` and the replay script must be present. The endpoint returns `503` until the script is available. The preview itself can run without a deployment, agent key, or model API key.
+Forge must be on the agent service's `PATH`. The endpoint returns `503` until the checkout includes the RAMS
+contracts from PR #2. The preview uses its own local fixture and can run without a deployment, agent key, or model
+API key.
 
 Send a goal and the concrete transfer intents the UI wants to replay. Amounts are decimal strings in token base
 units. The preview supports up to 30 chronological transfers over 30 days. Use `null` for an unlimited cap or bucket.

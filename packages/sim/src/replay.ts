@@ -70,7 +70,13 @@ export async function replayTransfers(preview: TransferPreview, options: ReplayO
     ],
     {
       cwd: options.contractsDir,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, SIM_ETHEREUM_RPC_URL: options.ethereumRpcUrl },
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        ...(options.ethereumRpcUrl
+          ? { FOUNDRY_RPC_ENDPOINTS: `{kai_preview=${JSON.stringify(options.ethereumRpcUrl)}}` }
+          : {}),
+      },
       timeout: 45_000,
       maxBuffer: 1024 * 1024,
     },
