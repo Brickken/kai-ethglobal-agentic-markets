@@ -50,6 +50,12 @@ export class ExecutionService {
     };
     const nativeValue = call.value && call.value > 0n ? call.value : undefined;
 
+    try {
+      await chain.checkExecutionAccount?.(context);
+    } catch (error) {
+      return blocked('preflight', describeRevert(error));
+    }
+
     if (!enforcementDemo) {
       const check = await mandate.canExecute({
         agent: agent.address,

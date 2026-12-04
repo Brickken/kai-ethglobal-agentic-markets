@@ -25,6 +25,7 @@ const chain = createChainContext({
   chainId: config.chainId,
   rpcUrl: config.rpcUrl,
   agentPrivateKey: config.agentPrivateKey,
+  executionDeployment: deployment,
 });
 const bus = new EventBus(new JsonlEventStore(config.eventsFile));
 const mandate = deployment ? new MandateService(chain.publicClient, deployment.agentMandate) : undefined;
