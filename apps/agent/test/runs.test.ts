@@ -107,3 +107,33 @@ describe('run admission', () => {
     }
   });
 });
+
+describe('run source', () => {
+  it('records the origin of each run and restores it after a restart', async () => {
+    const store = new MemoryEventStore();
+    const bus = new EventBus(store);
+    const deps = {
+      runner: { run: vi.fn(async () => 'done') },
+      reconcilePending: vi.fn(async () => {}),
+      logger: createLogger('silent'),
+      identity: { agent, principal, chainId } as const,
+    };
+    const runs = new RunManager({ ...deps, bus });
+
+    const manual = await runs.start('Manual goal');
+    await runs.wait(manual.id);
+    const scheduled = await runs.start('Scheduled goal', undefined, 'interval');
+    await runs.wait(scheduled.id);
+
+    expect(manual.source).toBe('manual');
+    expect(scheduled.source).toBe('interval');
+    expect(bus.history().filter((event) => event.kind === 'run_started')).toMatchObject([
+      { runId: manual.id, source: 'manual' },
+      { runId: scheduled.id, source: 'interval' },
+    ]);
+
+    const restarted = new RunManager({ ...deps, bus: new EventBus(store) });
+    expect(restarted.get(manual.id)?.source).toBe('manual');
+    expect(restarted.get(scheduled.id)?.source).toBe('interval');
+  });
+});
