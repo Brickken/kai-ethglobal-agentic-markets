@@ -151,8 +151,31 @@
 
 .grid {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    'terminal terminal'
+    'overview mandate'
+    'history audit';
   gap: 16px;
+}
+
+.grid > [id='run'] {
+  grid-area: terminal;
+  container-type: inline-size;
+  background: linear-gradient(180deg, var(--bezel-1), var(--bezel-2));
+}
+.grid > [id='overview'] {
+  grid-area: overview;
+}
+.grid > [id='mandate'] {
+  grid-area: mandate;
+}
+.grid > [id='history'] {
+  grid-area: history;
+}
+.grid > [id='audit'] {
+  grid-area: audit;
 }
 
 .panel {
@@ -224,16 +247,13 @@
   overflow-wrap: anywhere;
 }
 
-.terminal {
-  padding: 12px;
-  border: 1px solid var(--bezel-edge);
-  border-radius: 10px;
-  background: radial-gradient(ellipse at center, var(--crt-1), var(--crt-2));
-  color: var(--phos-bright);
-}
-
-.terminal .button {
-  margin-top: 10px;
+.runControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  color: var(--c-muted);
 }
 
 [data-theme='neon'] .panel,
@@ -243,6 +263,22 @@
 [data-theme='neon'] .button,
 [data-theme='cobra'] .button {
   border-radius: 4px 14px 4px 14px;
+}
+
+@media (min-width: 1280px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas:
+      'overview terminal mandate'
+      'history history audit';
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .row dd {
+    text-align: left;
+  }
 }
 
 @media (max-width: 899px) {
@@ -259,6 +295,7 @@
 @media (max-width: 619px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'terminal' 'overview' 'mandate' 'history' 'audit';
   }
   .panelBody,
   .panelTitle {

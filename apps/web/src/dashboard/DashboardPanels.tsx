@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { OperatorConsole, type IConsoleSnapshot } from './OperatorConsole';
 import styles from './dashboard.module.css';
 
 interface IPanelProps {
@@ -41,28 +42,31 @@ export function DashboardPanels({
   overview,
   mandate,
   audit,
+  consoleSnapshot,
 }: {
   overview: ReactNode;
   mandate: ReactNode;
   audit?: ReactNode;
+  consoleSnapshot?: IConsoleSnapshot;
 }) {
   return (
     <>
       <h1 className={styles.title}>Kai operator dashboard</h1>
       <div className={styles.grid}>
+        <Panel id="run" title="Kai · CRT terminal">
+          <OperatorConsole snapshot={consoleSnapshot} />
+          <div className={styles.runControls}>
+            <button type="button" className={styles.button} disabled>
+              Run once
+            </button>
+            <p>Run controls will be available when agent execution is connected.</p>
+          </div>
+        </Panel>
         <Panel id="overview" title="Overview">
           {overview}
         </Panel>
         <Panel id="mandate" title="Mandate">
           {mandate}
-        </Panel>
-        <Panel id="run" title="Run once">
-          <div className={styles.terminal}>
-            <p>Run controls will be available when agent execution is connected.</p>
-            <button type="button" className={styles.button} disabled>
-              Run once
-            </button>
-          </div>
         </Panel>
         <Panel id="history" title="History & live timeline">
           <p>Run history and transaction events will appear here.</p>

@@ -44,7 +44,11 @@ export default async function Home() {
     >
       <Suspense
         fallback={
-          <DashboardPanels overview={<p role="status">Loading agent status…</p>} mandate={<p>Loading mandate…</p>} />
+          <DashboardPanels
+            overview={<p role="status">Loading agent status…</p>}
+            mandate={<p>Loading mandate…</p>}
+            consoleSnapshot={{ status: 'Loading agent and mandate…' }}
+          />
         }
       >
         <ConnectedDashboard />

@@ -2,15 +2,18 @@ import { isKaiChainId, kaiChains } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '../server/agentReads';
 import { DashboardPanels, Details, type IDetail } from './DashboardPanels';
 
-function NetworkDetails({ health }: { health: AgentHealth }) {
-  const { chainId } = health;
+function displayNetwork(chainId: number) {
   const chainName = chainId === 31337 ? 'Anvil' : isKaiChainId(chainId) ? kaiChains[chainId].name : 'EVM network';
+  return `${chainName} (${chainId})`;
+}
+
+const displaySkill = (skill: AgentHealth['skill']) =>
+  skill === 'treasury-transfer' ? 'Treasury Transfer' : (skill ?? 'None selected');
+
+function NetworkDetails({ health }: { health: AgentHealth }) {
   const rows: IDetail[] = [
-    { label: 'Network', value: `${chainName} (${chainId})` },
-    {
-      label: 'Skill',
-      value: health.skill === 'treasury-transfer' ? 'Treasury Transfer' : (health.skill ?? 'None selected'),
-    },
+    { label: 'Network', value: displayNetwork(health.chainId) },
+    { label: 'Skill', value: displaySkill(health.skill) },
     { label: 'Agent service', value: health.runsEnabled ? 'Runs enabled' : 'Runs unavailable' },
   ];
   if (health.agent) rows.push({ label: 'Agent', value: health.agent });
@@ -26,9 +29,8 @@ function amount(value: string | null | undefined, symbol?: string) {
   return symbol ? `${value} ${symbol}` : value;
 }
 
-function MandateDetails({ mandate }: { mandate: AgentMandate }) {
-  if (!mandate.exists) return <p>No mandate has been granted for this contract.</p>;
-
+function describeMandate(mandate: AgentMandate): IDetail[] {
+  if (!mandate.exists) return [{ label: 'Status', value: 'No mandate granted' }];
   const status = mandate.revoked ? 'Revoked' : mandate.agentFrozen || mandate.principalFrozen ? 'Frozen' : 'Recorded';
   const rows: IDetail[] = [
     { label: 'Status', value: status },
@@ -53,7 +55,7 @@ function MandateDetails({ mandate }: { mandate: AgentMandate }) {
     });
   }
 
-  return <Details rows={rows} />;
+  return rows;
 }
 
 async function loadMandate(health: AgentHealth) {
@@ -68,21 +70,40 @@ export async function ConnectedDashboard() {
   const health = await readAgentHealth();
   if (!health.ok) {
     return (
-      <DashboardPanels overview={<p role="alert">{health.message}</p>} mandate={<p>Agent connection required.</p>} />
+      <DashboardPanels
+        overview={<p role="alert">{health.message}</p>}
+        mandate={<p>Agent connection required.</p>}
+        consoleSnapshot={{ status: health.message }}
+      />
     );
   }
 
   const mandate = await loadMandate(health.data);
   const audit = health.data.hcs;
+  const mandateRows = mandate?.ok ? describeMandate(mandate.data) : undefined;
+  const targetLimit =
+    mandate?.ok && mandate.data.exists
+      ? mandate.data.limits.find(
+          (limit) => limit.direction === 'OUTFLOW' && limit.asset.toLowerCase() === mandate.data.target.toLowerCase(),
+        )
+      : undefined;
   let mandatePanel = <p>Configure a demo token in the agent deployment to look up its mandate.</p>;
-  if (mandate) {
-    mandatePanel = mandate.ok ? <MandateDetails mandate={mandate.data} /> : <p role="alert">{mandate.message}</p>;
-  }
+  if (mandateRows) mandatePanel = <Details rows={mandateRows} />;
+  if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
 
   return (
     <DashboardPanels
       overview={<NetworkDetails health={health.data} />}
       mandate={mandatePanel}
+      consoleSnapshot={{
+        status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',
+        network: displayNetwork(health.data.chainId),
+        skill: displaySkill(health.data.skill),
+        mandate: mandateRows,
+        allowance: targetLimit
+          ? amount(targetLimit.remainingCumulativeValueFormatted, targetLimit.assetSymbol)
+          : undefined,
+      }}
       audit={
         audit?.enabled ? (
           <Details

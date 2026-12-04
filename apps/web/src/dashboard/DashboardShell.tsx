@@ -8,9 +8,9 @@ import scene from './scene.module.css';
 import styles from './dashboard.module.css';
 
 const sections = [
+  ['run', 'Terminal'],
   ['overview', 'Overview'],
   ['mandate', 'Mandate'],
-  ['run', 'Run once'],
   ['history', 'History'],
   ['audit', 'Audit'],
 ] as const;
