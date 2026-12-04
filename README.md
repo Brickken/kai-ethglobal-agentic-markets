@@ -134,12 +134,13 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 
 | Method and path                          | Description                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                            | Status: chain, agent, principal, registry, tokens, whether runs are enabled and why not                                                    |
+| `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, Treasury Transfer config, HCS status, runs enabled                            |
 | `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled) |
 | `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                                        |
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                      |
 | `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                   |
-| `GET /mandate?target=&principal=&agent=` | The mandate for a target, read from the registry (principal and agent default to the configured ones)                                      |
+| `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances     |
+| `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                           |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
 `refillPeriod` is in seconds. A capacity equal to `UNLIMITED_CAPACITY` from `@kai/shared` means the bucket is unlimited.
@@ -148,7 +149,18 @@ The agent's `get_mandate` tool uses token units and represents unlimited capacit
 The event types are defined once, as a zod schema, in
 [`packages/shared/src/events.ts`](packages/shared/src/events.ts): `run_started`, `thought`, `tool_called`,
 `mandate_checked`, `tx_pending`, `tx_submitted`, `tx_confirmed`, `tx_blocked` (stage `preflight`, `simulation` or `onchain`, with the
-mandate reason), `run_completed`, `run_failed`.
+mandate reason and `reasonSource`), `audit_published`, `audit_failed`, `run_completed`, `run_failed`.
+
+## Scenario readiness & HCS audit trail
+
+Before running or filming the Hedera Testnet (or Anvil) enforcement demo:
+
+```bash
+pnpm --filter @kai/agent check-scenario       # read-only preflight: decimals, HTS associations, balances, cap & rule isolation
+pnpm --filter @kai/agent create-hcs-topic     # create a Hedera Testnet HCS topic (requires HEDERA_OPERATOR_ID / KEY)
+```
+
+For the full Next.js proxy and dashboard integration contract, see [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
 
 ## Executor checks
 
