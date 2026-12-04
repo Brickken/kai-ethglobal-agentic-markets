@@ -112,7 +112,9 @@ export class ExecutionService {
     });
   }
 
-  /** Replays a reverted call with eth_call on the parent block to recover the revert reason. */
+  /**
+   * Best-effort diagnosis from the parent block. Its timestamp and state can differ from the mined transaction.
+   */
   private async explainRevert(call: PreparedCall, executor: Address, blockNumber: bigint): Promise<string> {
     try {
       await this.simulateCall(call, executor, blockNumber - 1n);

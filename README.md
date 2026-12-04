@@ -30,7 +30,8 @@ Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and ow
    dashboard on `GET /events/stream`.
 
 With `KAI_ENFORCEMENT_DEMO=true` the agent skips its own preflight and simulation, so a forbidden call is mined and
-reverts on-chain. This mode is for recording the enforcement scene.
+reverts on-chain. This mode is for recording the enforcement scene. The displayed revert reason is a best-effort
+replay against the parent block.
 
 ## Layout
 
@@ -62,9 +63,10 @@ pnpm dev                    # agent service with reload
 
 ## Run it locally on anvil
 
+Initialize the pinned Foundry dependencies with `git submodule update --init --recursive`.
+
 Contract tests: `cd contracts && forge test`. On-chain end-to-end test: `KAI_E2E=1 pnpm --filter @kai/agent test`.
-The Forge preview also needs `contracts/script/ReplayTransfers.s.sol` and the `kai_preview` RPC alias in
-`contracts/foundry.toml`.
+Run `pnpm contracts:build` before the demo to warm the Forge cache for the preview.
 
 1. Start a chain: `anvil --hardfork prague`. It prints ten funded development keys.
 2. Deploy from `contracts/`: `PRIVATE_KEY_DEPLOYER_ANVIL=<anvil key 0> forge script script/Deploy.s.sol --rpc-url
@@ -108,8 +110,10 @@ The wizard and dashboard are a Next.js app in `apps/web`. To add it to the works
 3. In `apps/web/next.config.ts`, set `transpilePackages: ['@kai/shared']`. The package ships TypeScript source, not a
    build.
 4. Run it with `pnpm --filter @kai/web dev`, next to `pnpm dev` for the agent service (port 8787). Set `CORS_ORIGIN` to the exact UI origin if it differs from `http://localhost:3000`.
-   Forward `POST /runs` through a server-side route that authenticates its users and attaches the run token.
-   Keep the token in server-side environment variables and keep the agent API behind that server.
+   Keep the agent API on a loopback interface or a private network accessible only to the UI server. The UI server
+   authenticates requests for all routes, including event history, SSE, run history, mandate reads and health.
+   The event feed contains goals and tool inputs. Keep the bearer token server-side and attach it to requests that
+   start runs or previews.
 
 `@kai/shared` gives the web app the contract ABIs for wagmi and viem, the chains with explorer links, the EIP-712 domain
 and types for the mandate grant signature, and the zod schema of the event feed. Its `typecheck` also compiles it with
@@ -189,7 +193,8 @@ For this version the caller supplies the actions, and the simulator replays them
 transactions, signatures from the user's wallet, or writes to the live event stream. Optionally set
 `SIM_ETHEREUM_RPC_URL` to fork Ethereum mainnet or Sepolia at a pinned block for the request. The simulated mandate,
 balances and token stay synthetic on a fork. The live agent's RPC configuration is independent. Hedera, HTS and
-SaucerSwap are outside the preview.
+SaucerSwap are outside the preview. For the transfer-only demo, leave the fork URL unset to avoid the public RPC
+dependency. Use it when demonstrating replay against a pinned Ethereum block.
 
 ## Hackathon disclosure
 
