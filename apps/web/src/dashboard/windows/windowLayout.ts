@@ -20,6 +20,7 @@ const positionSchema = z.object({
 export type PanelState = z.infer<typeof positionSchema>;
 export type Layout = Record<PanelId, PanelState>;
 const layoutSchema = z.record(z.enum(panelIds), positionSchema);
+const savedLayoutSchema = z.record(z.string(), z.unknown());
 const defaultState: PanelState = { x: 0, y: 0, collapsed: false, closed: false };
 
 export function defaultLayout(): Layout {
@@ -27,11 +28,17 @@ export function defaultLayout(): Layout {
 }
 
 export function readLayout(value: string | null): Layout {
+  const layout = defaultLayout();
   try {
-    return layoutSchema.parse(JSON.parse(value ?? 'null'));
+    const saved = savedLayoutSchema.parse(JSON.parse(value ?? '{}'));
+    for (const id of panelIds) {
+      const panel = positionSchema.safeParse(saved[id]);
+      if (panel.success) layout[id] = panel.data;
+    }
   } catch {
-    return defaultLayout();
+    // Invalid storage falls back to the default arrangement.
   }
+  return layout;
 }
 
 export const floatingMinWidth = 1040;

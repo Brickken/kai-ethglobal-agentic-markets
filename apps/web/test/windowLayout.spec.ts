@@ -10,6 +10,12 @@ describe('dashboard windows', () => {
     expect(readLayout(JSON.stringify({ run: { x: 'bad' } }))).toEqual(defaultLayout());
   });
 
+  it('preserves known panels when saved layouts are missing new panels or include retired ones', () => {
+    const run = { x: 25, y: 40, collapsed: true, closed: false };
+    const saved = { run, overview: { x: 'bad' }, retired: run };
+    expect(readLayout(JSON.stringify(saved))).toEqual({ ...defaultLayout(), run });
+  });
+
   it('keeps moved headers reachable after viewport changes', () => {
     const offscreen = { x: 9000, y: 9000, collapsed: false, closed: false };
     const position = panelFrame('run', 1200, 800, offscreen);

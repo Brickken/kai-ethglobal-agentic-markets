@@ -2,7 +2,7 @@
 
 import { useRef, type ReactNode } from 'react';
 import { DashboardWindow } from './DashboardWindow';
-import { panelFrame, panelIds, panelLabels, type PanelId } from './windowLayout';
+import { panelFrame, panelIds, panelLabels, type PanelId, type PanelState } from './windowLayout';
 import { useWindowLayout } from './useWindowLayout';
 import styles from './windows.module.css';
 
@@ -15,16 +15,22 @@ const titles: Record<PanelId, string> = {
   audit: 'HCS audit trail',
 };
 
+function dockAction({ closed, collapsed }: PanelState) {
+  if (closed) return { label: 'Open', mark: '○' };
+  if (collapsed) return { label: 'Expand', mark: '◐' };
+  return { label: 'Focus', mark: '●' };
+}
+
 export function WindowWorkspace({ panels }: { panels: Record<PanelId, ReactNode> }) {
   const { stage, dimensions, layout, floating, layers, update, raise, reset } = useWindowLayout();
   const dock = useRef<HTMLElement>(null);
+  const headers = useRef<Partial<Record<PanelId, HTMLElement | null>>>({});
 
   function activate(id: PanelId) {
     update(id, { closed: false, collapsed: false });
     raise(id);
     requestAnimationFrame(() => {
-      const header = document.querySelector<HTMLElement>(`#${id} > header`);
-      header?.focus({ preventScroll: floating });
+      headers.current[id]?.focus({ preventScroll: floating });
     });
   }
 
@@ -53,6 +59,9 @@ export function WindowWorkspace({ panels }: { panels: Record<PanelId, ReactNode>
               title={titles[id]}
               position={position}
               state={visibleState}
+              headerRef={(header) => {
+                headers.current[id] = header;
+              }}
               onMove={(x, y) => {
                 if (!initial) return;
                 const shown = panelFrame(id, dimensions.width, dimensions.height, { ...state, x, y });
@@ -72,7 +81,7 @@ export function WindowWorkspace({ panels }: { panels: Record<PanelId, ReactNode>
       </div>
       <nav ref={dock} className={styles.dock} aria-label="Dashboard windows">
         {panelIds.map((id) => {
-          const { closed, collapsed } = layout[id];
+          const { label, mark } = dockAction(layout[id]);
           return (
             <button
               type="button"
@@ -80,10 +89,10 @@ export function WindowWorkspace({ panels }: { panels: Record<PanelId, ReactNode>
               className={styles.dockButton}
               data-panel={id}
               aria-controls={id}
-              aria-label={`${closed ? 'Open' : collapsed ? 'Expand' : 'Focus'} ${panelLabels[id]}`}
+              aria-label={`${label} ${panelLabels[id]}`}
               onClick={() => activate(id)}
             >
-              <span aria-hidden>{closed ? '○' : collapsed ? '◐' : '●'}</span> {panelLabels[id]}
+              <span aria-hidden>{mark}</span> {panelLabels[id]}
             </button>
           );
         })}

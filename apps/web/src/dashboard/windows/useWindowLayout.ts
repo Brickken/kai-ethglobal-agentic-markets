@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { defaultLayout, floatingMinWidth, panelIds, readLayout, type PanelId, type PanelState } from './windowLayout';
 
 const storageKey = 'kai.dashboard.windows.v1';
+const persistenceDelayMs = 180;
+const serializedDefaultLayout = JSON.stringify(defaultLayout());
 
 export function useWindowLayout() {
   const stage = useRef<HTMLDivElement>(null);
@@ -38,12 +40,26 @@ export function useWindowLayout() {
 
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      if (JSON.stringify(layout) === JSON.stringify(defaultLayout())) window.localStorage.removeItem(storageKey);
-      else window.localStorage.setItem(storageKey, JSON.stringify(layout));
-    } catch {
-      // The current layout can still be changed during this session.
+
+    let saved = false;
+    function persist() {
+      if (saved) return;
+      saved = true;
+      try {
+        const serializedLayout = JSON.stringify(layout);
+        if (serializedLayout === serializedDefaultLayout) window.localStorage.removeItem(storageKey);
+        else window.localStorage.setItem(storageKey, serializedLayout);
+      } catch {
+        // The current layout can still be changed during this session.
+      }
     }
+
+    const timer = setTimeout(persist, persistenceDelayMs);
+    window.addEventListener('pagehide', persist);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', persist);
+    };
   }, [hydrated, layout]);
 
   function update(id: PanelId, patch: Partial<PanelState>) {

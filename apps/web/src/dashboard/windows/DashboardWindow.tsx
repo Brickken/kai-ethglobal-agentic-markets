@@ -1,6 +1,13 @@
 'use client';
 
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useRef } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefCallback,
+  useRef,
+} from 'react';
 import { gsap, prefersReducedMotion, useGSAP } from '@/dashboard/motion';
 import dashboard from '@/dashboard/dashboard.module.css';
 import styles from './windows.module.css';
@@ -11,6 +18,7 @@ interface Props {
   title: string;
   state: PanelState;
   position?: CSSProperties;
+  headerRef: RefCallback<HTMLElement>;
   onMove: (x: number, y: number) => void;
   onFocus: () => void;
   onToggle: () => void;
@@ -25,7 +33,18 @@ const arrowSteps: Record<string, [number, number]> = {
   ArrowDown: [0, 16],
 };
 
-export function DashboardWindow({ id, title, state, position, onMove, onFocus, onToggle, onClose, children }: Props) {
+export function DashboardWindow({
+  id,
+  title,
+  state,
+  position,
+  headerRef,
+  onMove,
+  onFocus,
+  onToggle,
+  onClose,
+  children,
+}: Props) {
   const root = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
@@ -97,6 +116,7 @@ export function DashboardWindow({ id, title, state, position, onMove, onFocus, o
       onPointerDownCapture={onFocus}
     >
       <header
+        ref={headerRef}
         className={styles.titleBar}
         tabIndex={0}
         aria-label={position ? `${title}. Use arrow keys to move or Enter to fold.` : `${title}. Press Enter to fold.`}
