@@ -3,6 +3,7 @@ import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate 
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
 import { MandateBuilder } from '@/mandates/MandateBuilder';
+import { treasuryTransferContext } from '@/skills/treasuryTransfer';
 import { RunControls } from '@/runs/RunControls';
 import { ConsoleRunStatus, RunHistory } from '@/runs/RunHistory';
 import { RunWorkspace } from '@/runs/RunWorkspace';
@@ -131,6 +132,11 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   }
 
   const symbol = targetLimit?.assetSymbol ?? (mandate?.ok ? mandate.data.token?.symbol : undefined);
+  const treasuryContext = treasuryTransferContext(
+    health.data.skill,
+    treasuryTransfer,
+    mandate?.ok ? mandate.data : undefined,
+  );
   const rehearsalGoal =
     health.data.chainId === 31337 &&
     health.data.skill === 'treasury-transfer' &&
@@ -142,7 +148,14 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   return (
     <RunWorkspace chainId={health.data.chainId} initialRunId={initialRunId}>
       <DashboardPanels
-        runControls={<RunControls enabled={health.data.runsEnabled} rehearsalGoal={rehearsalGoal} />}
+        runControls={
+          <RunControls
+            enabled={health.data.runsEnabled}
+            rehearsalGoal={rehearsalGoal}
+            configuredSkill={health.data.skill}
+            treasuryContext={treasuryContext}
+          />
+        }
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
         overview={<NetworkDetails health={health.data} />}

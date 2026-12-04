@@ -1,6 +1,8 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
+import { TreasurySkill } from '@/skills/TreasurySkill';
+import type { TreasuryContext } from '@/skills/treasuryTransfer';
 import { maxGoalLength } from './contracts';
 import { useRuns } from './RunWorkspace';
 import chrome from '@/dashboard/dashboard.module.css';
@@ -9,9 +11,11 @@ import styles from './runs.module.css';
 interface IRunControlsProps {
   enabled: boolean;
   rehearsalGoal?: string;
+  treasuryContext?: TreasuryContext;
+  configuredSkill?: string | null;
 }
 
-export function RunControls({ enabled, rehearsalGoal }: IRunControlsProps) {
+export function RunControls({ enabled, rehearsalGoal, treasuryContext, configuredSkill }: IRunControlsProps) {
   const [goal, setGoal] = useState('');
   const { activeRun, sending, ready, unresolvedHash, pendingRunId, submissionError, start, selectRun } = useRuns();
   const status = !enabled
@@ -32,6 +36,7 @@ export function RunControls({ enabled, rehearsalGoal }: IRunControlsProps) {
 
   return (
     <form className={styles.form} onSubmit={submit}>
+      <TreasurySkill context={treasuryContext} configuredSkill={configuredSkill} onPrepare={setGoal} />
       <label htmlFor="run-goal">Run goal</label>
       <textarea
         id="run-goal"
