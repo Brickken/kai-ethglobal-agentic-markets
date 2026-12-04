@@ -40,7 +40,8 @@ export function auditEvents(events: readonly RunEvent[]) {
   return [...keyed.values()];
 }
 
-export function evidenceIsCorrelated(report: RunEvidence, events: readonly RunEvent[], expectedChainId: number) {
+// Submission evidence is specific to the enforcement rehearsal: one confirmed transfer and one mined over-cap revert.
+export function hasCorrelatedDemoEvidence(report: RunEvidence, events: readonly RunEvent[], expectedChainId: number) {
   const { authorized, rejected, runId, chainId } = report;
   if (!authorized || !rejected) return false;
 
@@ -48,15 +49,14 @@ export function evidenceIsCorrelated(report: RunEvidence, events: readonly RunEv
   if (chainId !== expectedChainId || sameHash) return false;
   const inRun = events.filter((event) => event.runId === runId && event.chainId === chainId);
   const receipts = inRun.filter((event) => event.kind === 'tx_confirmed');
-  const matchReceipt = (outcome: Outcome, status: 'success' | 'reverted') =>
-    receipts.find(
-      (receipt) =>
-        outcome.runId === runId &&
-        outcome.receiptStatus === status &&
-        receipt.status === status &&
-        receipt.hash.toLowerCase() === outcome.hash.toLowerCase() &&
-        receipt.blockNumber === outcome.blockNumber,
-    );
+  function matchReceipt(outcome: Outcome, status: 'success' | 'reverted') {
+    if (outcome.runId !== runId || outcome.receiptStatus !== status) return undefined;
+    return receipts.find((receipt) => {
+      const sameHash = receipt.hash.toLowerCase() === outcome.hash.toLowerCase();
+      const sameReceipt = sameHash && receipt.blockNumber === outcome.blockNumber;
+      return sameReceipt && receipt.status === status;
+    });
+  }
   const success = matchReceipt(authorized, 'success');
   const revert = matchReceipt(rejected, 'reverted');
   if (!success || !revert) return false;
@@ -67,28 +67,28 @@ export function evidenceIsCorrelated(report: RunEvidence, events: readonly RunEv
   const sameToken = token && token === revert.token?.toLowerCase();
   const sameRecipient = recipient && recipient === revert.recipient?.toLowerCase();
   if (!sameToken || !sameRecipient) return false;
-  const blocked = inRun.find(
-    (event) =>
-      event.kind === 'tx_blocked' &&
-      event.stage === 'onchain' &&
-      event.hash?.toLowerCase() === rejected.hash.toLowerCase() &&
-      event.reason === 'OVER_TX_CAP' &&
-      event.reason === rejected.reason &&
-      (event.reasonSource === 'onchain_revert_data' || event.reasonSource === 'parent_block_replay') &&
-      event.reasonSource === rejected.reasonSource,
-  );
+  const blocked = inRun.find((event) => {
+    if (event.kind !== 'tx_blocked' || event.stage !== 'onchain') return false;
+    const matchesHash = event.hash?.toLowerCase() === rejected.hash.toLowerCase();
+    const matchesCap = event.reason === 'OVER_TX_CAP' && event.reason === rejected.reason;
+    if (!matchesHash || !matchesCap) return false;
+
+    const hasRevertSource =
+      event.reasonSource === 'onchain_revert_data' || event.reasonSource === 'parent_block_replay';
+    return hasRevertSource && event.reasonSource === rejected.reasonSource;
+  });
   if (!blocked) return false;
 
   function hasAudit(outcome: Outcome, sourceEventId: string, result: 'executed' | 'reverted') {
-    return inRun.some(
-      (event) =>
-        event.kind === 'audit_published' &&
-        event.hash?.toLowerCase() === outcome.hash.toLowerCase() &&
-        event.outcome === result &&
-        event.sourceEventId === sourceEventId &&
-        event.topicId === outcome.hcs?.topicId &&
-        event.sequenceNumber === outcome.hcs.sequenceNumber,
-    );
+    const reference = outcome.hcs;
+    if (!reference) return false;
+
+    return inRun.some((event) => {
+      if (event.kind !== 'audit_published' || event.outcome !== result) return false;
+      const matchesHash = event.hash?.toLowerCase() === outcome.hash.toLowerCase();
+      if (!matchesHash || event.sourceEventId !== sourceEventId) return false;
+      return event.topicId === reference.topicId && event.sequenceNumber === reference.sequenceNumber;
+    });
   }
   return (
     hasAudit(authorized, success.id, 'executed') &&

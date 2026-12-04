@@ -97,10 +97,13 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
     );
   }
 
+  const fallbackClock = new AbortController();
+  const fallbackTimestamp = readChainTimestamp(health.data.chainId, fallbackClock.signal);
   const mandate = await loadMandate(health.data);
-  const chainTimestamp = mandate?.ok
-    ? (mandate.data.chainTimestamp ?? (await readChainTimestamp(health.data.chainId)))
-    : undefined;
+  const reportedTimestamp = mandate?.ok ? mandate.data.chainTimestamp : undefined;
+  const needsFallback = mandate?.ok && reportedTimestamp === undefined;
+  if (!needsFallback) fallbackClock.abort();
+  const chainTimestamp = needsFallback ? await fallbackTimestamp : reportedTimestamp;
   const audit = health.data.hcs;
   const mandateRows = mandate?.ok ? describeMandate(mandate.data, chainTimestamp) : undefined;
   const targetLimit =
