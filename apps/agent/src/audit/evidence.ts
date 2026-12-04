@@ -82,24 +82,29 @@ function toBigInt(raw: string | null | undefined): bigint | undefined {
  */
 export function collectDemoEvidence(events: readonly KaiEvent[], explicitRunId?: string): DemoEvidenceReport {
   const runId = selectRunId(events, explicitRunId);
-  const scoped = runId ? events.filter((event) => event.runId === runId) : [];
+  const runEvents = runId ? events.filter((event) => event.runId === runId) : [];
+  const started = runEvents.find((event) => event.kind === 'run_started');
+  const chainId = started?.chainId ?? runEvents.find((event) => event.chainId !== undefined)?.chainId;
+  const scoped = chainId === undefined ? [] : runEvents.filter((event) => event.chainId === chainId);
   const auditMap = hcsByHash(scoped);
-
-  const started = scoped.find((event) => event.kind === 'run_started');
-  const chainId = started?.chainId ?? scoped.find((event) => event.chainId !== undefined)?.chainId;
 
   const successEvent = scoped.find(
     (event): event is Extract<KaiEvent, { kind: 'tx_confirmed' }> =>
       event.kind === 'tx_confirmed' && event.status === 'success',
   );
-  const revertedConfirm = scoped.find(
-    (event): event is Extract<KaiEvent, { kind: 'tx_confirmed' }> =>
-      event.kind === 'tx_confirmed' && event.status === 'reverted',
-  );
   const revertedBlock = scoped.find(
     (event): event is Extract<KaiEvent, { kind: 'tx_blocked' }> =>
       event.kind === 'tx_blocked' && event.stage === 'onchain' && Boolean(event.hash),
   );
+  const rejectedHash = revertedBlock?.hash;
+  const revertedConfirm = rejectedHash
+    ? scoped.find(
+        (event): event is Extract<KaiEvent, { kind: 'tx_confirmed' }> =>
+          event.kind === 'tx_confirmed' &&
+          event.status === 'reverted' &&
+          event.hash.toLowerCase() === rejectedHash.toLowerCase(),
+      )
+    : undefined;
 
   const authorized: TransferOutcomeEvidence | undefined =
     runId && successEvent
@@ -120,27 +125,25 @@ export function collectDemoEvidence(events: readonly KaiEvent[], explicitRunId?:
         }
       : undefined;
 
-  const rejectedHash = revertedBlock?.hash ?? revertedConfirm?.hash;
   const rejected: TransferOutcomeEvidence | undefined =
-    runId && rejectedHash
+    runId && rejectedHash && revertedBlock && revertedConfirm
       ? {
           runId,
           hash: rejectedHash,
-          blockNumber: revertedConfirm?.blockNumber,
+          blockNumber: revertedConfirm.blockNumber,
           receiptStatus: 'reverted',
-          explorerUrl: revertedBlock?.explorerUrl ?? revertedConfirm?.explorerUrl,
-          tokenSymbol: revertedBlock?.tokenSymbol ?? revertedConfirm?.tokenSymbol,
-          amount: revertedBlock?.amount ?? revertedConfirm?.amount,
-          amountFormatted: revertedBlock?.amountFormatted ?? revertedConfirm?.amountFormatted,
-          perTransactionCap: revertedBlock?.perTransactionCap ?? revertedConfirm?.perTransactionCap,
+          explorerUrl: revertedBlock.explorerUrl ?? revertedConfirm.explorerUrl,
+          tokenSymbol: revertedBlock.tokenSymbol ?? revertedConfirm.tokenSymbol,
+          amount: revertedBlock.amount ?? revertedConfirm.amount,
+          amountFormatted: revertedBlock.amountFormatted ?? revertedConfirm.amountFormatted,
+          perTransactionCap: revertedBlock.perTransactionCap ?? revertedConfirm.perTransactionCap,
           perTransactionCapFormatted:
-            revertedBlock?.perTransactionCapFormatted ?? revertedConfirm?.perTransactionCapFormatted,
-          treasuryBalance: revertedBlock?.treasuryBalance ?? revertedConfirm?.treasuryBalance,
-          treasuryBalanceFormatted:
-            revertedBlock?.treasuryBalanceFormatted ?? revertedConfirm?.treasuryBalanceFormatted,
-          reason: revertedBlock?.reason,
-          reasonSource: revertedBlock?.reasonSource,
-          rawRevertData: revertedBlock?.rawRevertData,
+            revertedBlock.perTransactionCapFormatted ?? revertedConfirm.perTransactionCapFormatted,
+          treasuryBalance: revertedBlock.treasuryBalance ?? revertedConfirm.treasuryBalance,
+          treasuryBalanceFormatted: revertedBlock.treasuryBalanceFormatted ?? revertedConfirm.treasuryBalanceFormatted,
+          reason: revertedBlock.reason,
+          reasonSource: revertedBlock.reasonSource,
+          rawRevertData: revertedBlock.rawRevertData,
           hcs: auditMap.get(rejectedHash.toLowerCase()),
         }
       : undefined;
@@ -157,10 +160,12 @@ export function collectDemoEvidence(events: readonly KaiEvent[], explicitRunId?:
 
   checks.push({
     name: 'reverted_receipt',
-    pass: Boolean(rejected && revertedConfirm?.status === 'reverted'),
+    pass: Boolean(rejected),
     detail: rejected
       ? `Reverted tx ${rejected.hash} (block ${rejected.blockNumber ?? 'unknown'})`
-      : 'No on-chain reverted transfer found in run',
+      : rejectedHash
+        ? `No matching reverted receipt for tx ${rejectedHash} in this run and chain`
+        : 'No on-chain blocked transfer found in run',
   });
 
   const attributable =

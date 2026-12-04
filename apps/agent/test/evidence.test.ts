@@ -8,7 +8,8 @@ const PRINCIPAL = getAddress('0x00000000000000000000000000000000000000b2');
 const TOKEN = getAddress('0x000000000000000000000000000000000006f89a');
 const TREASURY = getAddress('0x000000000000000000000000000000000000dEaD');
 const HASH_OK: Hex = `0x${'11'.repeat(32)}`;
-const HASH_REVERT: Hex = `0x${'22'.repeat(32)}`;
+const HASH_REVERT: Hex = `0x${'cd'.repeat(32)}`;
+const HASH_OTHER_REVERT: Hex = `0x${'ab'.repeat(32)}`;
 const TOPIC_ID = '0.0.123456';
 
 function sampleEvents(overrides?: {
@@ -149,6 +150,39 @@ describe('collectDemoEvidence', () => {
     expect(md).toContain(`https://hashscan.io/testnet/transaction/${HASH_REVERT}`);
     expect(md).toContain('OVER_TX_CAP (onchain_revert_data)');
     expect(md).toContain(`https://testnet.mirrornode.hedera.com/api/v1/topics/${TOPIC_ID}/messages/2`);
+  });
+
+  it.each([{ hash: HASH_OTHER_REVERT }, { chainId: 11155111 }, { runId: 'unrelated-run' }])(
+    'does not use a reverted receipt with different transaction identity %o',
+    (overrides) => {
+      const events = sampleEvents().map((event) =>
+        event.kind === 'tx_confirmed' && event.status === 'reverted' ? { ...event, ...overrides } : event,
+      );
+
+      const report = collectDemoEvidence(events, 'run-hedera-1');
+
+      expect(report.readyForSubmission).toBe(false);
+      expect(report.rejected).toBeUndefined();
+      expect(report.checks.find((check) => check.name === 'reverted_receipt')).toMatchObject({
+        pass: false,
+        detail: expect.stringContaining(HASH_REVERT),
+      });
+    },
+  );
+
+  it('uses the matching receipt block when another revert appears first', () => {
+    const events = sampleEvents().flatMap((event) =>
+      event.kind === 'tx_confirmed' && event.status === 'reverted'
+        ? [
+            { ...event, hash: HASH_OTHER_REVERT, blockNumber: '99' },
+            { ...event, hash: `0x${event.hash.slice(2).toUpperCase()}` as Hex },
+          ]
+        : [event],
+    );
+    const report = collectDemoEvidence(events);
+
+    expect(report.readyForSubmission).toBe(true);
+    expect(report.rejected).toMatchObject({ hash: HASH_REVERT, blockNumber: '101' });
   });
 
   it('rejects readiness when revert is only a generic receipt_status or HCS records are missing', () => {
