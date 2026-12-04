@@ -2,6 +2,7 @@ import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
+import { MandateBuilder } from '@/mandates/MandateBuilder';
 import { RunControls } from '@/runs/RunControls';
 import { ConsoleRunStatus, RunHistory } from '@/runs/RunHistory';
 import { RunWorkspace } from '@/runs/RunWorkspace';
@@ -108,6 +109,26 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   let mandatePanel = <p>Configure a demo token in the agent deployment to look up its mandate.</p>;
   if (mandateRows) mandatePanel = <Details rows={mandateRows} />;
   if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
+
+  const { agent, chainId, principal, registry, treasuryTransfer } = health.data;
+  const hasMandateConnection = agent !== undefined && principal !== undefined && registry !== undefined;
+  if (hasMandateConnection) {
+    mandatePanel = (
+      <>
+        {mandatePanel}
+        <MandateBuilder
+          connection={{
+            agent,
+            chainId,
+            principal,
+            registry,
+            referenceTarget: mandate?.ok && mandate.data.exists ? mandate.data.target : undefined,
+          }}
+          treasury={treasuryTransfer?.recipient}
+        />
+      </>
+    );
+  }
 
   const symbol = targetLimit?.assetSymbol ?? (mandate?.ok ? mandate.data.token?.symbol : undefined);
   const rehearsalGoal =
