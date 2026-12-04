@@ -41,7 +41,7 @@ replay against the parent block.
 | `packages/sim/`    | Request validation and the Forge adapter for the goal-first transfer preview.                       |
 | `packages/shared/` | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
 | `apps/agent/`      | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
-| `apps/web/`        | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                          |
+| `apps/web/`        | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                        |
 | `docs/`            | Plan, AI usage disclosure                                                                           |
 
 ## Requirements
@@ -130,12 +130,13 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 
 | Method and path                          | Description                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                            | Status: chain, agent, principal, registry, tokens, whether runs are enabled and why not                                                    |
+| `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, active `skill`, Treasury Transfer config, HCS status, runs enabled            |
 | `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled) |
 | `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                                        |
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                      |
 | `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                   |
-| `GET /mandate?target=&principal=&agent=` | The mandate for a target, read from the registry (principal and agent default to the configured ones)                                      |
+| `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances     |
+| `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                           |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
 `refillPeriod` is in seconds. A capacity equal to `UNLIMITED_CAPACITY` from `@kai/shared` means the bucket is unlimited.
@@ -144,7 +145,18 @@ The agent's `get_mandate` tool uses token units and represents unlimited capacit
 The event types are defined once, as a zod schema, in
 [`packages/shared/src/events.ts`](packages/shared/src/events.ts): `run_started`, `thought`, `tool_called`,
 `mandate_checked`, `tx_pending`, `tx_submitted`, `tx_confirmed`, `tx_blocked` (stage `preflight`, `simulation` or `onchain`, with the
-mandate reason), `run_completed`, `run_failed`.
+mandate reason and `reasonSource`), `audit_published`, `audit_failed`, `run_completed`, `run_failed`.
+
+## Scenario readiness & HCS audit trail
+
+Before running or filming the Hedera Testnet (or Anvil) enforcement demo:
+
+```bash
+pnpm --filter @kai/agent check-scenario       # read-only preflight: decimals, HTS associations, balances, cap & rule isolation
+pnpm --filter @kai/agent create-hcs-topic     # create a Hedera Testnet HCS topic (requires HEDERA_OPERATOR_ID / KEY)
+```
+
+For the full Next.js proxy and dashboard integration contract, see [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
 
 ## Executor checks
 
@@ -152,6 +164,13 @@ Before a run sends a transaction, it verifies the RPC chain ID and executor's RA
 checks the principal's EIP-7702 delegation. With the contracts in PR #2, the standalone path verifies that the
 factory's address for the principal is deployed, belongs to that principal and can record execution. The
 enforcement demo still performs these identity checks.
+
+## Treasury Transfer skill
+
+Set `KAI_SKILL=treasury-transfer` in the agent environment to use the same `KAI_DEMO_TOKEN` and
+`TREASURY_ADDRESS` as the demo bootstrap. The agent can read the mandate and executor balance for that token
+and transfer it to the configured treasury. Each transfer still goes through the RAMS execution path.
+Run once and the interval trigger both use the configured skill. Skill selection is deployment-wide.
 
 ## Interval trigger
 
