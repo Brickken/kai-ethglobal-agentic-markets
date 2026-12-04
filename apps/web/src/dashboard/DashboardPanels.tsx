@@ -23,15 +23,24 @@ export function Panel({ id, title, children }: IPanelProps) {
 export interface IDetail {
   label: string;
   value: string;
+  href?: string;
 }
 
 export function Details({ rows }: { rows: IDetail[] }) {
   return (
     <dl className={styles.details}>
-      {rows.map(({ label, value }) => (
+      {rows.map(({ label, value, href }) => (
         <div className={styles.row} key={label}>
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd>
+            {href ? (
+              <a className={styles.detailLink} href={href} target="_blank" rel="noopener noreferrer">
+                {value}
+              </a>
+            ) : (
+              value
+            )}
+          </dd>
         </div>
       ))}
     </dl>
@@ -41,10 +50,12 @@ export function Details({ rows }: { rows: IDetail[] }) {
 export function DashboardPanels({
   overview,
   mandate,
+  audit,
   consoleSnapshot,
 }: {
   overview: ReactNode;
   mandate: ReactNode;
+  audit?: ReactNode;
   consoleSnapshot?: IConsoleSnapshot;
 }) {
   return (
@@ -57,7 +68,7 @@ export function DashboardPanels({
             <button type="button" className={styles.button} disabled>
               Run once
             </button>
-            <p>Run controls will be available when agent execution is connected.</p>
+            <p>Run submission is unavailable in this dashboard build.</p>
           </div>
         </Panel>
         <Panel id="overview" title="Overview">
@@ -70,7 +81,7 @@ export function DashboardPanels({
           <p>Run history and transaction events will appear here.</p>
         </Panel>
         <Panel id="audit" title="HCS audit trail">
-          <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>
+          {audit ?? <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>}
         </Panel>
       </div>
     </>
