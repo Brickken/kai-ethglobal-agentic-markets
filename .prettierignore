@@ -1,0 +1,8 @@
+contracts/lib/
+contracts/out/
+contracts/out-rams/
+contracts/cache/
+contracts/broadcast/
+contracts/deployments/
+packages/shared/src/abi/generated/
+pnpm-lock.yaml

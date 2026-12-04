@@ -9,3 +9,13 @@ dist/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+
+# Workspace build outputs and agent runtime data
+coverage/
+apps/agent/data/
+contracts/out-rams/
+contracts/broadcast/*/31337/
+contracts/deployments/31337.json
+.vercel/
+next-env.d.ts
+*.tsbuildinfo
