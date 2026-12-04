@@ -167,19 +167,37 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     });
   });
 
-  it('executes an in-mandate transfer through the principal account', async () => {
-    const result = await execution(false).execute(
-      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('100', 18) }),
-      { principal: principal.address, executor: principal.address, runId: 'e2e' },
+  it('executes Treasury Transfer through RAMS and blocks a second call over the cap', async () => {
+    const tools = createKaiTools(
+      {
+        chainId: 31337,
+        agent: chain.agent!.address,
+        principal: principal.address,
+        executor: principal.address,
+        mandate,
+        execution: execution(false),
+        tokens: new TokenService(chain.publicClient, { kUSDC: token }),
+        treasuryTransfer: { token, recipient: TREASURY },
+        bus,
+      },
+      'e2e',
     );
-    expect(result.status).toBe('executed');
+    const transfer = tools.find((tool) => tool.name === 'transfer_token')!;
+    const result = await transfer.run({ token: 'kUSDC', to: TREASURY, amount: '100' });
+    expect(result).toContain('"status":"EXECUTED"');
     expect(await balanceOf(TREASURY)).toBe(parseUnits('100', 18));
     expect(bus.history({ runId: 'e2e' }).map((event) => event.kind)).toEqual([
+      'tool_called',
       'mandate_checked',
       'tx_pending',
       'tx_submitted',
       'tx_confirmed',
     ]);
+
+    const blocked = await transfer.run({ token: 'kUSDC', to: TREASURY, amount: '1500' });
+    expect(blocked).toContain('"status":"BLOCKED"');
+    expect(blocked).toContain('OVER_TX_CAP');
+    expect(await balanceOf(TREASURY)).toBe(parseUnits('100', 18));
   });
 
   it('blocks a transfer to a recipient outside the mandate at preflight', async () => {
