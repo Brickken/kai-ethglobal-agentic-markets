@@ -3,12 +3,15 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
-import { getAddress, isAddress, type Address } from 'viem';
+import { formatUnits, getAddress, isAddress, maxUint256, toFunctionSelector, type Address } from 'viem';
 import { z } from 'zod';
 import type { KaiEvent } from '@kai/shared';
 import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
 import { RunBusyError, RunPendingTransactionError, type RunManager, type RunRecord } from '../agent/runs.ts';
-import type { MandateService } from '../chain/mandate.ts';
+import type { TreasuryTransferConfig } from '../agent/skills/treasuryTransfer.ts';
+import type { HcsAuditService } from '../audit/hcs.ts';
+import type { MandateService, MandateView } from '../chain/mandate.ts';
+import type { TokenService } from '../chain/tokens.ts';
 import type { EventBus } from '../events/bus.ts';
 import { toJson } from '../json.ts';
 import type { Logger } from '../logger.ts';
@@ -17,9 +20,19 @@ export interface AppStatus {
   chainId: number;
   agent: Address | undefined;
   principal: Address | undefined;
+  executor?: Address | undefined;
   model: string;
   registry: Address | undefined;
   tokens: Record<string, Address>;
+  skill?: 'treasury-transfer' | null | undefined;
+  treasuryTransfer?: TreasuryTransferConfig | undefined;
+  hcs?:
+    | {
+        enabled: boolean;
+        topicId?: string | undefined;
+        topicExplorerUrl?: string | undefined;
+      }
+    | undefined;
   enforcementDemo: boolean;
   /** Why runs are disabled, when they are. */
   disabledReason: string | undefined;
@@ -29,6 +42,8 @@ export interface AppDeps {
   bus: EventBus;
   runs: RunManager | undefined;
   mandate: MandateService | undefined;
+  tokens?: TokenService | undefined;
+  audit?: Pick<HcsAuditService, 'retryPending' | 'pendingCount' | 'topicId' | 'topicExplorerUrl'> | undefined;
   status: AppStatus;
   corsOrigin: string;
   logger?: Logger;
@@ -37,6 +52,8 @@ export interface AppDeps {
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
+
+const TRANSFER_SELECTOR = toFunctionSelector('transfer(address,uint256)').toLowerCase();
 
 const runRequestSchema = z.object({
   goal: z.string().trim().min(1).max(4000),
@@ -75,6 +92,8 @@ function dashboardEvent(event: KaiEvent): KaiEvent {
       return { ...event, input: null };
     case 'run_failed':
       return { ...event, error: 'Agent run failed.' };
+    case 'audit_failed':
+      return { ...event, error: 'HCS audit publication failed.' };
     default:
       return event;
   }
@@ -82,6 +101,92 @@ function dashboardEvent(event: KaiEvent): KaiEvent {
 
 function dashboardRun(run: RunRecord): RunRecord {
   return run.error ? { ...run, error: 'Agent run failed.' } : run;
+}
+
+/** Extracts the on-chain allowed transfer recipient (word 0 EQUALS constraint) when present. */
+function extractOnchainTreasury(view: MandateView): Address | undefined {
+  const transferAction = view.actions.find((item) => item.selector.toLowerCase() === TRANSFER_SELECTOR);
+  const recipientConstraint = transferAction?.constraints.find((rule) => rule.index === 0 && rule.check === 'EQUALS');
+  if (!recipientConstraint || !/^0x0{24}[0-9a-fA-F]{40}$/.test(recipientConstraint.value)) {
+    return undefined;
+  }
+  return getAddress(`0x${recipientConstraint.value.slice(-40).toLowerCase()}`);
+}
+
+async function enrichMandateView(
+  view: MandateView,
+  deps: Pick<AppDeps, 'tokens' | 'status'>,
+): Promise<Record<string, unknown>> {
+  const treasury = extractOnchainTreasury(view);
+  const limits = await Promise.all(
+    view.limits.map(async (limit) => {
+      const remainingCumulativeValue =
+        limit.maxCumulativeValue === maxUint256
+          ? null
+          : limit.maxCumulativeValue > limit.cumulativeUsed
+            ? limit.maxCumulativeValue - limit.cumulativeUsed
+            : 0n;
+      const info = await deps.tokens?.info(limit.asset).catch(() => undefined);
+      const formatMaybe = (value: bigint | null) =>
+        value === null ? null : info ? formatUnits(value, info.decimals) : undefined;
+      return {
+        ...limit,
+        remainingCumulativeValue,
+        ...(info
+          ? {
+              assetSymbol: info.symbol,
+              assetDecimals: info.decimals,
+              maxTransactionValueFormatted:
+                limit.maxTransactionValue === maxUint256 ? null : formatUnits(limit.maxTransactionValue, info.decimals),
+              maxCumulativeValueFormatted:
+                limit.maxCumulativeValue === maxUint256 ? null : formatUnits(limit.maxCumulativeValue, info.decimals),
+              cumulativeUsedFormatted: formatUnits(limit.cumulativeUsed, info.decimals),
+              remainingCumulativeValueFormatted: formatMaybe(remainingCumulativeValue),
+            }
+          : {}),
+      };
+    }),
+  );
+
+  let token: Record<string, unknown> | undefined;
+  if (deps.tokens && view.exists) {
+    const info = await deps.tokens.info(view.target).catch(() => undefined);
+    if (info) {
+      const balanceOwner = deps.status.executor ?? view.principal;
+      const treasuryOwner = treasury ?? deps.status.treasuryTransfer?.recipient;
+      const [executorBalance, treasuryBalance] = await Promise.all([
+        deps.tokens.balanceOf(view.target, balanceOwner).catch(() => undefined),
+        treasuryOwner
+          ? deps.tokens.balanceOf(view.target, treasuryOwner).catch(() => undefined)
+          : Promise.resolve(undefined),
+      ]);
+      token = {
+        address: info.address,
+        symbol: info.symbol,
+        decimals: info.decimals,
+        ...(executorBalance !== undefined
+          ? {
+              executorBalance,
+              executorBalanceFormatted: formatUnits(executorBalance, info.decimals),
+            }
+          : {}),
+        ...(treasuryBalance !== undefined
+          ? {
+              treasuryBalance,
+              treasuryBalanceFormatted: formatUnits(treasuryBalance, info.decimals),
+            }
+          : {}),
+      };
+    }
+  }
+
+  return {
+    ...view,
+    limits,
+    ...(deps.status.executor ? { executor: deps.status.executor } : {}),
+    ...(treasury ? { treasury } : {}),
+    ...(token ? { token } : {}),
+  };
 }
 
 export function createApp(deps: AppDeps): Hono {
@@ -127,7 +232,22 @@ export function createApp(deps: AppDeps): Hono {
   };
 
   app.get('/health', () =>
-    json({ ok: true, runsEnabled: deps.runs !== undefined && runTokenHash !== undefined, ...deps.status }),
+    json({
+      ok: true,
+      runsEnabled: deps.runs !== undefined && runTokenHash !== undefined,
+      ...deps.status,
+      skill: deps.status.skill ?? null,
+      ...(deps.audit
+        ? {
+            hcs: {
+              enabled: true,
+              topicId: deps.audit.topicId,
+              topicExplorerUrl: deps.audit.topicExplorerUrl,
+              pendingCount: deps.audit.pendingCount(),
+            },
+          }
+        : {}),
+    }),
   );
 
   app.get('/events', (c) => {
@@ -207,6 +327,20 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
+  app.post('/audit/retry', async (c) => {
+    const denied = authorize(c);
+    if (denied) return denied;
+    if (!deps.audit) {
+      return json({ error: 'HCS audit trail is not configured.' }, 503);
+    }
+    const summary = await deps.audit.retryPending();
+    return json({
+      ...summary,
+      topicId: deps.audit.topicId,
+      ...(deps.audit.topicExplorerUrl ? { topicExplorerUrl: deps.audit.topicExplorerUrl } : {}),
+    });
+  });
+
   let previewInProgress = false;
   app.post('/simulations/transfers', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const denied = authorizeJson(c);
@@ -237,7 +371,7 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   app.get('/mandate', async (c) => {
-    const target = c.req.query('target');
+    const target = c.req.query('target') ?? deps.status.treasuryTransfer?.token;
     const principal = c.req.query('principal') ?? deps.status.principal;
     const agent = c.req.query('agent') ?? deps.status.agent;
     if (!deps.mandate) {
@@ -251,13 +385,12 @@ export function createApp(deps: AppDeps): Hono {
     ) {
       return json({ error: 'target, principal and agent must be addresses.' }, 400);
     }
-    return json(
-      await deps.mandate.getMandate({
-        target: getAddress(target.toLowerCase()),
-        principal: getAddress(principal.toLowerCase()),
-        agent: getAddress(agent.toLowerCase()),
-      }),
-    );
+    const view = await deps.mandate.getMandate({
+      target: getAddress(target.toLowerCase()),
+      principal: getAddress(principal.toLowerCase()),
+      agent: getAddress(agent.toLowerCase()),
+    });
+    return json(await enrichMandateView(view, deps));
   });
 
   app.onError((error, c) => {

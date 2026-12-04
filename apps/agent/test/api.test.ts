@@ -1,9 +1,12 @@
 import { TransferReplayError } from '@kai/sim';
 import { describe, expect, it, vi } from 'vitest';
+import { getAddress, parseUnits, toFunctionSelector, type Address } from 'viem';
+import { actionLabel, addressWord, UNLIMITED_CAPACITY } from '@kai/shared';
 import { createApp, type AppDeps, type AppStatus } from '../src/api/server.ts';
 import { RunManager, type GoalRunner } from '../src/agent/runs.ts';
 import { startIntervalTrigger } from '../src/agent/intervalTrigger.ts';
 import type { MandateService } from '../src/chain/mandate.ts';
+import type { TokenService } from '../src/chain/tokens.ts';
 import { EventBus } from '../src/events/bus.ts';
 import { createLogger, type Logger } from '../src/logger.ts';
 
@@ -53,10 +56,22 @@ const post = (goal: unknown) => ({
 });
 
 describe('agent API', () => {
-  it('reports health and status', async () => {
+  it('reports health and status including the active skill', async () => {
     const { app } = setup({ run: async () => 'ok' });
     const body = await (await app.request('/health', { headers: auth })).json();
-    expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent });
+    expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent, skill: null });
+
+    const withSkill = createApp({
+      bus: new EventBus(),
+      runs: undefined,
+      mandate: undefined,
+      runApiToken,
+      corsOrigin: frontendOrigin,
+      status: { ...status, skill: 'treasury-transfer' },
+    });
+    expect(await (await withSkill.request('/health', { headers: auth })).json()).toMatchObject({
+      skill: 'treasury-transfer',
+    });
   });
 
   it('requires authentication for reads and omits raw tool input from dashboard history', async () => {
@@ -371,5 +386,141 @@ describe('agent API', () => {
     expect(started.status).toBe(202);
     const { id } = (await started.json()) as { id: string };
     await runs.wait(id);
+  });
+
+  it('enriches GET /mandate with on-chain treasury, cap formatting, remaining cumulative allowance and token balances', async () => {
+    const token = getAddress('0x000000000000000000000000000000000006f89a');
+    const treasury = getAddress('0x000000000000000000000000000000000000dEaD');
+    const executor = getAddress('0x00000000000000000000000000000000000000c3');
+    const transferAction = actionLabel(toFunctionSelector('transfer(address,uint256)'));
+    const mandate = {
+      getMandate: vi.fn(async () => ({
+        exists: true,
+        agent: getAddress(agent),
+        principal: getAddress(principal),
+        target: token,
+        validFrom: 0,
+        validUntil: 2_000_000_000,
+        revoked: false,
+        agentFrozen: false,
+        principalFrozen: false,
+        actions: [
+          {
+            action: transferAction,
+            selector: '0xa9059cbb',
+            constraints: [{ index: 0, check: 'EQUALS', value: addressWord(treasury) }],
+          },
+        ],
+        limits: [
+          {
+            asset: token,
+            direction: 'OUTFLOW',
+            maxTransactionValue: parseUnits('1000', 8),
+            maxCumulativeValue: parseUnits('5000', 8),
+            cumulativeUsed: parseUnits('100', 8),
+            capacity: UNLIMITED_CAPACITY,
+            available: 0n,
+            refillAmount: 0n,
+            refillPeriod: 0,
+          },
+        ],
+      })),
+    } as unknown as MandateService;
+    const tokens = {
+      info: vi.fn(async () => ({ address: token, symbol: 'hDEMO', decimals: 8 })),
+      balanceOf: vi.fn(async (_t: Address, owner: Address) =>
+        owner === executor ? parseUnits('1900', 8) : parseUnits('100', 8),
+      ),
+    } as unknown as TokenService;
+
+    const app = createApp({
+      bus: new EventBus(),
+      runs: undefined,
+      mandate,
+      tokens,
+      runApiToken,
+      corsOrigin: frontendOrigin,
+      status: { ...status, chainId: 296, executor, treasuryTransfer: { token, recipient: treasury } },
+    });
+
+    // Target defaults to treasuryTransfer.token when omitted.
+    const response = await app.request('/mandate', { headers: auth });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      exists: true,
+      executor,
+      treasury,
+      token: {
+        address: token,
+        symbol: 'hDEMO',
+        decimals: 8,
+        executorBalance: parseUnits('1900', 8).toString(),
+        executorBalanceFormatted: '1900',
+        treasuryBalance: parseUnits('100', 8).toString(),
+        treasuryBalanceFormatted: '100',
+      },
+      limits: [
+        {
+          assetSymbol: 'hDEMO',
+          assetDecimals: 8,
+          maxTransactionValue: parseUnits('1000', 8).toString(),
+          maxTransactionValueFormatted: '1000',
+          maxCumulativeValueFormatted: '5000',
+          cumulativeUsedFormatted: '100',
+          remainingCumulativeValue: parseUnits('4900', 8).toString(),
+          remainingCumulativeValueFormatted: '4900',
+        },
+      ],
+    });
+  });
+
+  it('exposes authenticated POST /audit/retry and redacts audit_failed errors in dashboard reads', async () => {
+    const bus = new EventBus();
+    const retryPending = vi.fn(async () => ({ attempted: 1, published: 1, failed: 0, remaining: 0 }));
+    const audit = {
+      topicId: '0.0.123456',
+      topicExplorerUrl: 'https://hashscan.io/testnet/topic/0.0.123456',
+      pendingCount: () => 1,
+      retryPending,
+    };
+    const app = createApp({
+      bus,
+      runs: undefined,
+      mandate: undefined,
+      audit,
+      runApiToken,
+      corsOrigin: frontendOrigin,
+      status,
+    });
+
+    bus.publish({
+      kind: 'audit_failed',
+      auditKey: 'tx:0x11',
+      sourceEventId: '1',
+      outcome: 'executed',
+      topicId: '0.0.123456',
+      attempts: 3,
+      error: 'internal operator key or endpoint detail',
+    });
+
+    expect((await app.request('/audit/retry', { method: 'POST' })).status).toBe(401);
+    const retryResp = await app.request('/audit/retry', { method: 'POST', headers: auth });
+    expect(retryResp.status).toBe(200);
+    expect(await retryResp.json()).toMatchObject({
+      attempted: 1,
+      published: 1,
+      failed: 0,
+      remaining: 0,
+      topicId: '0.0.123456',
+    });
+    expect(retryPending).toHaveBeenCalledTimes(1);
+
+    const health = await (await app.request('/health', { headers: auth })).json();
+    expect(health).toMatchObject({
+      hcs: { enabled: true, topicId: '0.0.123456', pendingCount: 1 },
+    });
+
+    const events = await (await app.request('/events', { headers: auth })).json();
+    expect(events).toMatchObject([{ kind: 'audit_failed', error: 'HCS audit publication failed.' }]);
   });
 });

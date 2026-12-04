@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import type { Hex } from 'viem';
+import { getAddress, zeroAddress, type Hex } from 'viem';
 import { addressSchema } from '@kai/shared';
+import type { TreasuryTransferConfig } from './agent/skills/treasuryTransfer.ts';
 
 /** apps/agent */
 export const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +25,8 @@ const originSchema = z
     'Expected a single HTTP(S) origin with no trailing slash',
   );
 
+const hederaEntityIdSchema = z.string().regex(/^\d+\.\d+\.\d+$/, 'Expected a Hedera entity ID such as 0.0.123456');
+
 const envSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().positive().default(8787),
@@ -38,11 +41,18 @@ const envSchema = z.object({
     .optional(),
   KAI_CHAIN_ID: z.coerce.number().int().default(11155111),
   KAI_RPC_URL: z.url().optional(),
+  HEDERA_MIRROR_NODE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  KAI_HCS_TOPIC_ID: hederaEntityIdSchema.optional(),
+  HEDERA_OPERATOR_ID: hederaEntityIdSchema.optional(),
+  HEDERA_OPERATOR_KEY: z.string().trim().min(1).optional(),
   SIM_ETHEREUM_RPC_URL: z.url({ protocol: /^https?$/ }).optional(),
   KAI_DEPLOYMENTS_DIR: z.string().default(resolve(repoRoot, 'contracts', 'deployments')),
   KAI_EVENTS_FILE: z.string().default(resolve(appRoot, 'data', 'events.jsonl')),
   AGENT_PRIVATE_KEY: privateKeySchema.optional(),
   PRINCIPAL_ADDRESS: addressSchema.optional(),
+  KAI_SKILL: z.literal('treasury-transfer').optional(),
+  KAI_DEMO_TOKEN: addressSchema.optional(),
+  TREASURY_ADDRESS: addressSchema.optional(),
   KAI_MODEL: z.string().default('claude-opus-5-5'),
   KAI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   KAI_MAX_ITERATIONS: z.coerce.number().int().positive().default(12),
@@ -50,6 +60,12 @@ const envSchema = z.object({
   KAI_BOOTSTRAP_RATE_LIMIT_DEMO: booleanFromEnv.default(false),
   UNISWAP_V3_SWAP_ROUTER: addressSchema.optional(),
 });
+
+export interface HcsConfig {
+  topicId: string;
+  operatorId: string;
+  operatorKey: string;
+}
 
 export interface KaiConfig {
   host: string;
@@ -60,11 +76,15 @@ export interface KaiConfig {
   trigger: { intervalMs: number; goal: string } | undefined;
   chainId: number;
   rpcUrl: string | undefined;
+  hederaMirrorNodeUrl: string | undefined;
+  hcs?: HcsConfig | undefined;
   simulationEthereumRpcUrl: string | undefined;
   deploymentsDir: string;
   eventsFile: string;
   agentPrivateKey: Hex | undefined;
   principalAddress: Hex | undefined;
+  skill?: 'treasury-transfer' | undefined;
+  treasuryTransfer?: TreasuryTransferConfig;
   model: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   maxIterations: number;
@@ -87,6 +107,14 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
   if ((intervalMs === undefined) !== (goal === undefined)) {
     throw new Error('Set KAI_TRIGGER_INTERVAL_MS and KAI_TRIGGER_GOAL together.');
   }
+  if (e.KAI_HCS_TOPIC_ID && (!e.HEDERA_OPERATOR_ID || !e.HEDERA_OPERATOR_KEY)) {
+    throw new Error('KAI_HCS_TOPIC_ID requires HEDERA_OPERATOR_ID and HEDERA_OPERATOR_KEY.');
+  }
+  const token = e.KAI_DEMO_TOKEN;
+  const recipient = e.TREASURY_ADDRESS;
+  if (e.KAI_SKILL && (!token || token === zeroAddress || !recipient || recipient === zeroAddress)) {
+    throw new Error('Treasury Transfer requires a nonzero KAI_DEMO_TOKEN and TREASURY_ADDRESS.');
+  }
   return {
     host: e.HOST,
     port: e.PORT,
@@ -96,11 +124,25 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     trigger: intervalMs !== undefined && goal !== undefined ? { intervalMs, goal } : undefined,
     chainId: e.KAI_CHAIN_ID,
     rpcUrl: e.KAI_RPC_URL,
+    hederaMirrorNodeUrl: e.HEDERA_MIRROR_NODE_URL,
+    ...(e.KAI_HCS_TOPIC_ID && e.HEDERA_OPERATOR_ID && e.HEDERA_OPERATOR_KEY
+      ? {
+          hcs: {
+            topicId: e.KAI_HCS_TOPIC_ID,
+            operatorId: e.HEDERA_OPERATOR_ID,
+            operatorKey: e.HEDERA_OPERATOR_KEY,
+          },
+        }
+      : {}),
     simulationEthereumRpcUrl: e.SIM_ETHEREUM_RPC_URL,
     deploymentsDir: e.KAI_DEPLOYMENTS_DIR,
     eventsFile: e.KAI_EVENTS_FILE,
     agentPrivateKey: e.AGENT_PRIVATE_KEY,
     principalAddress: e.PRINCIPAL_ADDRESS,
+    ...(e.KAI_SKILL ? { skill: e.KAI_SKILL } : {}),
+    ...(e.KAI_SKILL && token && recipient
+      ? { treasuryTransfer: { token: getAddress(token.toLowerCase()), recipient: getAddress(recipient.toLowerCase()) } }
+      : {}),
     model: e.KAI_MODEL,
     effort: e.KAI_EFFORT,
     maxIterations: e.KAI_MAX_ITERATIONS,

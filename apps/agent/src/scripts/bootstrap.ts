@@ -50,6 +50,8 @@ const executor = await bootstrapPrincipal({
   token: requiredAddress('KAI_DEMO_TOKEN'),
   fundAmount: process.env.KAI_EXECUTOR_FUND_AMOUNT?.trim() || undefined,
   treasury: requiredAddress('TREASURY_ADDRESS'),
+  perTransactionCap: process.env.KAI_PER_TX_CAP?.trim() || undefined,
+  cumulativeCap: process.env.KAI_CUMULATIVE_CAP?.trim() || undefined,
   rateLimitDemo: config.bootstrapRateLimitDemo,
   log: (message) => console.log(`- ${message}`),
 });
