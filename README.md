@@ -132,14 +132,14 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 
 ## HTTP API
 
-| Method and path                          | Description                                                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                            | Status: chain, agent, principal, registry, tokens, whether runs are enabled and why not                             |
-| `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy) or `503` (disabled) |
-| `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                 |
-| `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                               |
-| `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`            |
-| `GET /mandate?target=&principal=&agent=` | The mandate for a target, read from the registry (principal and agent default to the configured ones)               |
+| Method and path                          | Description                                                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`                            | Status: chain, agent, principal, registry, tokens, whether runs are enabled and why not                                                    |
+| `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled) |
+| `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                                        |
+| `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                      |
+| `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                   |
+| `GET /mandate?target=&principal=&agent=` | The mandate for a target, read from the registry (principal and agent default to the configured ones)                                      |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
 `refillPeriod` is in seconds. A capacity equal to `UNLIMITED_CAPACITY` from `@kai/shared` means the bucket is unlimited.
@@ -160,8 +160,9 @@ enforcement demo still performs these identity checks.
 ## Transaction recovery and DEX limits
 
 Run a single agent process with write access to its persistent `KAI_EVENTS_FILE`. The process persists the signed
-transaction's hash before submitting it. After an uncertain broadcast or receipt timeout, the next write attempt
-looks up the original hash and reports the pending or reconciled result. An unresolved hash blocks new writes.
+transaction's hash before submitting it. After an uncertain broadcast or receipt timeout, the next run request
+checks the original receipt before starting. Manual and scheduled starts use the same guard. An unresolved hash
+blocks new runs and writes. The HTTP response is `409 TRANSACTION_PENDING` with the original `txHash`.
 Check the original hash and signer nonce with the operator if the receipt remains unavailable.
 
 The Uniswap tool requires an OUTFLOW limit for the input token in the router mandate and explicit EQUALS
