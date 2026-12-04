@@ -5,6 +5,7 @@ import { ConnectedDashboard } from '@/dashboard/ConnectedDashboard';
 import { DashboardPanels, Panel } from '@/dashboard/DashboardPanels';
 import { DashboardShell } from '@/dashboard/DashboardShell';
 import styles from '@/dashboard/dashboard.module.css';
+import { runIdSchema } from '@/runs/contracts';
 import { getOperatorAccess } from '@/server/operator';
 
 const signInMessage = {
@@ -13,7 +14,7 @@ const signInMessage = {
   unavailable: 'Dashboard sign-in is unavailable. Check the server configuration.',
 };
 
-export default async function Home() {
+export default async function Home({ searchParams }: PageProps<'/'>) {
   const access = await getOperatorAccess(await headers());
   if (access.status !== 'authorized') {
     return (
@@ -31,6 +32,7 @@ export default async function Home() {
     );
   }
 
+  const initialRunId = runIdSchema.safeParse((await searchParams).run);
   return (
     <DashboardShell
       account={
@@ -51,7 +53,7 @@ export default async function Home() {
           />
         }
       >
-        <ConnectedDashboard />
+        <ConnectedDashboard initialRunId={initialRunId.data} />
       </Suspense>
     </DashboardShell>
   );
