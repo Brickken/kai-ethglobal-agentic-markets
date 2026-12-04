@@ -42,14 +42,10 @@ export function auditEvents(events: readonly RunEvent[]) {
 
 export function evidenceIsCorrelated(report: RunEvidence, events: readonly RunEvent[], expectedChainId: number) {
   const { authorized, rejected, runId, chainId } = report;
-  if (
-    !authorized ||
-    !rejected ||
-    chainId !== expectedChainId ||
-    authorized.hash.toLowerCase() === rejected.hash.toLowerCase()
-  ) {
-    return false;
-  }
+  if (!authorized || !rejected) return false;
+
+  const sameHash = authorized.hash.toLowerCase() === rejected.hash.toLowerCase();
+  if (chainId !== expectedChainId || sameHash) return false;
   const inRun = events.filter((event) => event.runId === runId && event.chainId === chainId);
   const receipts = inRun.filter((event) => event.kind === 'tx_confirmed');
   const matchReceipt = (outcome: Outcome, status: 'success' | 'reverted') =>
@@ -63,16 +59,14 @@ export function evidenceIsCorrelated(report: RunEvidence, events: readonly RunEv
     );
   const success = matchReceipt(authorized, 'success');
   const revert = matchReceipt(rejected, 'reverted');
-  if (
-    !success ||
-    !revert ||
-    Number(success.id) >= Number(revert.id) ||
-    !success.token ||
-    success.token.toLowerCase() !== revert.token?.toLowerCase() ||
-    !success.recipient ||
-    success.recipient.toLowerCase() !== revert.recipient?.toLowerCase()
-  )
-    return false;
+  if (!success || !revert) return false;
+  if (Number(success.id) >= Number(revert.id)) return false;
+
+  const token = success.token?.toLowerCase();
+  const recipient = success.recipient?.toLowerCase();
+  const sameToken = token && token === revert.token?.toLowerCase();
+  const sameRecipient = recipient && recipient === revert.recipient?.toLowerCase();
+  if (!sameToken || !sameRecipient) return false;
   const blocked = inRun.find(
     (event) =>
       event.kind === 'tx_blocked' &&

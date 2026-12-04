@@ -82,7 +82,8 @@ export async function grantTransferMandate(
   if (reference.principal === zeroAddress || reference.complianceProvider === zeroAddress) {
     throw new Error('The agent’s reference mandate has no principal compliance profile.');
   }
-  if (existing.principal !== zeroAddress && !existing.revoked && existing.validUntil >= Number(block.timestamp)) {
+  const hasUnrevokedMandate = existing.principal !== zeroAddress && !existing.revoked;
+  if (hasUnrevokedMandate && existing.validUntil >= Number(block.timestamp)) {
     throw new Error('An active mandate already exists for this agent, principal and contract.');
   }
   const { actions, limits, ttlSeconds } = transferRules(draft, target, decimals);
