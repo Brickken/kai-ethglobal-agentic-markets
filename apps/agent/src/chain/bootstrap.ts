@@ -170,14 +170,16 @@ export async function bootstrapPrincipal(options: BootstrapOptions): Promise<Add
     }
   }
 
+  const block = await publicClient.getBlock();
   const existing = await publicClient.readContract({
     address: deployment.agentMandate,
     abi: agentMandateAbi,
     functionName: 'getMandate',
     args: [agent, principal.address, token],
+    blockNumber: block.number,
   });
-  const now = Math.floor(Date.now() / 1000);
-  if (existing.agent !== zeroAddress && !existing.revoked && existing.validUntil > now) {
+  const now = Number(block.timestamp);
+  if (existing.principal !== zeroAddress && !existing.revoked && now <= existing.validUntil) {
     log('A mandate for this agent and token is already active; leaving it as is');
     return executor;
   }

@@ -30,7 +30,7 @@ describe('bootstrapPrincipal', () => {
       if (functionName === 'checkPrincipal') return [false] as const;
       if (functionName === 'executorOf') return EXECUTOR;
       if (functionName === 'balanceOf') return 0n;
-      if (functionName === 'getMandate') return { agent: zeroAddress, revoked: false, validUntil: 0 };
+      if (functionName === 'getMandate') return { principal: zeroAddress, revoked: false, validUntil: 0 };
       throw new Error(`Unexpected readContract: ${functionName}`);
     });
     const chain = {
@@ -38,6 +38,7 @@ describe('bootstrapPrincipal', () => {
       chain: getKaiChain(296),
       publicClient: {
         readContract,
+        getBlock: async () => ({ timestamp: 123000n, number: 42n }),
         getCode: vi.fn(async () => '0x' as Hex),
         waitForTransactionReceipt: vi.fn(async () => ({ status: 'success' as const })),
       },
@@ -78,7 +79,15 @@ describe('bootstrapPrincipal', () => {
     expect(writes[1]?.args).toEqual([PRINCIPAL.address]);
     expect(writes[2]?.args).toEqual([EXECUTOR, parseUnits('1000', 6)]);
     const grant = writes[3]?.args[0] as { principal: Address; agent: Address; target: Address };
-    expect(grant).toMatchObject({ principal: PRINCIPAL.address, agent: AGENT, target: TOKEN });
+    expect(grant).toMatchObject({
+      principal: PRINCIPAL.address,
+      agent: AGENT,
+      target: TOKEN,
+      validUntil: 123000 + 7 * 86400,
+    });
+    expect(readContract).toHaveBeenCalledWith(
+      expect.objectContaining({ functionName: 'getMandate', blockNumber: 42n }),
+    );
     expect(writes[3]?.args[1]).toBe('0x');
   });
 });

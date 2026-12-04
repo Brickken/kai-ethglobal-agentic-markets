@@ -276,4 +276,30 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(output).toContain('CONSTRAINT_FAILED');
     expect(bus.history({ runId: 'tool-run' })[0]).toMatchObject({ kind: 'tool_called', tool: 'transfer_token' });
   });
+
+  it('keeps the existing mandate at its expiry timestamp and renews it after chain time advances', async () => {
+    const key = { agent: chain.agent!.address, principal: principal.address, target: token };
+    const previous = await mandate.getMandate(key);
+    const clock = createTestClient({ mode: 'anvil', transport: http(RPC_URL) });
+    await clock.setNextBlockTimestamp({ timestamp: BigInt(previous.validUntil) });
+    await clock.mine({ blocks: 1 });
+
+    const options = {
+      chain,
+      rpcUrl: RPC_URL,
+      deployment,
+      deployer: privateKeyToAccount(KEYS.deployer),
+      principal,
+      agent: key.agent,
+      token,
+      treasury: TREASURY,
+    };
+    await bootstrapPrincipal(options);
+    expect((await mandate.getMandate(key)).validUntil).toBe(previous.validUntil);
+
+    await clock.setNextBlockTimestamp({ timestamp: BigInt(previous.validUntil) + 1n });
+    await clock.mine({ blocks: 1 });
+    await bootstrapPrincipal(options);
+    expect((await mandate.getMandate(key)).validUntil).toBe(previous.validUntil + 1 + 7 * 86400);
+  }, 20_000);
 });
