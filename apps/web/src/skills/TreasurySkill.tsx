@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import dashboard from '@/dashboard/dashboard.module.css';
 import styles from '@/runs/runs.module.css';
+import { SkillTemplatePicker, type SkillTemplate } from './SkillTemplatePicker';
 import { treasuryTransferGoal, type TreasuryContext } from './treasuryTransfer';
 
 export function TreasurySkill({
@@ -15,21 +16,12 @@ export function TreasurySkill({
   onPrepare: (goal: string) => void;
 }) {
   const [amount, setAmount] = useState('');
-  const [template, setTemplate] = useState('');
+  const [template, setTemplate] = useState<SkillTemplate>('custom');
   const goal = context ? treasuryTransferGoal(amount, context) : undefined;
 
   return (
     <>
-      <label htmlFor="skill-template">Skill template</label>
-      <select id="skill-template" value={template} onChange={(event) => setTemplate(event.target.value)}>
-        <option value="">Custom goal</option>
-        <option value="treasury-transfer" disabled={!context}>
-          Treasury Transfer{context ? '' : ' (unavailable)'}
-        </option>
-        <option value="uniswap" disabled>
-          Uniswap (unavailable)
-        </option>
-      </select>
+      <SkillTemplatePicker value={template} treasuryAvailable={Boolean(context)} onChange={setTemplate} />
       {configuredSkill === 'treasury-transfer' && (
         <p className={styles.muted}>The deployment runs Treasury Transfer for every goal.</p>
       )}
