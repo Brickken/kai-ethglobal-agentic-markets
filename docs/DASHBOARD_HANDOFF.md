@@ -8,17 +8,17 @@ The agent API (`http://127.0.0.1:8787`) requires `Authorization: Bearer <KAI_RUN
 
 Proxy these routes server-side from Next.js Route Handlers:
 
-| Next.js route                     | Backend target                       | Notes                                                                                                                                                     |
-| --------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/kai/health`             | `GET /health`                        | Returns chain, agent, principal, executor, active `skill` (`"treasury-transfer"` or `null`), `treasuryTransfer`, `hcs`, `enforcementDemo`, `runsEnabled`. |
-| `GET /api/kai/mandate`            | `GET /mandate`                       | Optional `?target=<token>`; defaults to `treasuryTransfer.token` when `KAI_SKILL=treasury-transfer` is set.                                               |
-| `POST /api/kai/runs`              | `POST /runs`                         | Body `{ "goal": string }`. Always forward `Content-Type: application/json`.                                                                               |
-| `GET /api/kai/runs`               | `GET /runs`                          | Run list, newest first.                                                                                                                                   |
-| `GET /api/kai/runs/[id]`          | `GET /runs/:id`                      | Single run record.                                                                                                                                        |
-| `GET /api/kai/runs/[id]/evidence` | `GET /runs/:id/evidence`             | Structured submission evidence report (two receipts, revert provenance, unchanged treasury balance check, and correlated HCS refs).                       |
-| `GET /api/kai/events`             | `GET /events?afterId=&runId=&limit=` | JSON history for initial hydration or page refresh.                                                                                                       |
-| `GET /api/kai/events/stream`      | `GET /events/stream?afterId=&runId=` | SSE stream. Forward `Last-Event-ID`, set `Cache-Control: no-store`, disable response buffering.                                                           |
-| `POST /api/kai/audit/retry`       | `POST /audit/retry`                  | Retries unpublished HCS audit records only. Never submits or rebroadcasts token transfers.                                                                |
+| Next.js route                     | Backend target                       | Notes                                                                                                                                                                        |
+| --------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/kai/health`             | `GET /health`                        | Returns chain, agent, principal, executor, active `skill` (`"treasury-transfer"` or `null`), `treasuryTransfer`, `hcs`, `intervalTrigger`, `enforcementDemo`, `runsEnabled`. |
+| `GET /api/kai/mandate`            | `GET /mandate`                       | Optional `?target=<token>`; defaults to `treasuryTransfer.token` when `KAI_SKILL=treasury-transfer` is set.                                                                  |
+| `POST /api/kai/runs`              | `POST /runs`                         | Body `{ "goal": string }`. Always forward `Content-Type: application/json`.                                                                                                  |
+| `GET /api/kai/runs`               | `GET /runs`                          | Run list, newest first. Each record has `source` (`"manual"` or `"interval"`) unless it predates the field.                                                                  |
+| `GET /api/kai/runs/[id]`          | `GET /runs/:id`                      | Single run record.                                                                                                                                                           |
+| `GET /api/kai/runs/[id]/evidence` | `GET /runs/:id/evidence`             | Structured submission evidence report (two receipts, revert provenance, unchanged treasury balance check, and correlated HCS refs).                                          |
+| `GET /api/kai/events`             | `GET /events?afterId=&runId=&limit=` | JSON history for initial hydration or page refresh.                                                                                                                          |
+| `GET /api/kai/events/stream`      | `GET /events/stream?afterId=&runId=` | SSE stream. Forward `Last-Event-ID`, set `Cache-Control: no-store`, disable response buffering.                                                                              |
+| `POST /api/kai/audit/retry`       | `POST /audit/retry`                  | Retries unpublished HCS audit records only. Never submits or rebroadcasts token transfers.                                                                                   |
 
 All `GET` responses from the backend set `Cache-Control: no-store`. Keep the Next.js proxy routes dynamic (`export const dynamic = 'force-dynamic'`).
 
@@ -45,6 +45,11 @@ All `GET` responses from the backend set `Cache-Control: no-store`. Keep the Nex
     "topicId": "0.0.123456",
     "topicExplorerUrl": "https://hashscan.io/testnet/topic/0.0.123456",
     "pendingCount": 0
+  },
+  "intervalTrigger": {
+    "status": "enabled",
+    "intervalMs": 3600000,
+    "nextRunAt": "2026-12-05T11:00:00.000Z"
   },
   "enforcementDemo": true
 }

@@ -55,8 +55,7 @@ sign in as an operator, and leave **History & live timeline** open through an in
 that a run appears without pressing **Run once**. Start a manual run during a pending receipt to
 exercise the same backend admission guard. Stop the agent at the end of the rehearsal.
 
-The current backend does not report its schedule or run origin. The dashboard renders
-schedule status once `GET /health` includes `intervalTrigger` with `status: "enabled"`,
-`intervalMs` and optional `nextRunAt`, or `status: "disabled"`. Run records can include
-`source: "manual"` or `source: "interval"` once the agent records the origin. Schedule
+The agent reports its schedule on `GET /health` as `intervalTrigger` with `status: "enabled"`,
+`intervalMs` and `nextRunAt`, or `status: "disabled"`. Run records include `source: "manual"`
+or `source: "interval"`; runs recorded before the agent tracked the origin have no label. Schedule
 management remains process configuration until the agent provides an authenticated API.
