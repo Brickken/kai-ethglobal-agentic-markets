@@ -133,6 +133,7 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 | `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, active `skill`, Treasury Transfer config, HCS status, runs enabled            |
 | `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled) |
 | `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                                        |
+| `GET /runs/:id/evidence`                 | Structured judge-evidence summary for a run (two receipts, revert provenance, zero-delta balance check, and correlated HCS references)     |
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                      |
 | `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                   |
 | `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances     |
@@ -154,9 +155,10 @@ Before running or filming the Hedera Testnet (or Anvil) enforcement demo:
 ```bash
 pnpm --filter @kai/agent check-scenario       # read-only preflight: decimals, HTS associations, balances, cap & rule isolation
 pnpm --filter @kai/agent create-hcs-topic     # create a Hedera Testnet HCS topic (requires HEDERA_OPERATOR_ID / KEY)
+pnpm --filter @kai/agent collect-evidence     # verify and print submission-ready Markdown evidence from events.jsonl
 ```
 
-For the full Next.js proxy and dashboard integration contract, see [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md).
+For the full Next.js proxy contract, see [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md); for the Hedera Testnet execution checklist, see [`docs/HEDERA_DEMO_RUNBOOK.md`](docs/HEDERA_DEMO_RUNBOOK.md).
 
 ## Executor checks
 
