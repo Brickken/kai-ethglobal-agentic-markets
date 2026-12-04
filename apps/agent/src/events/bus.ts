@@ -4,6 +4,12 @@ import { MemoryEventStore, type EventStore } from './store.ts';
 export type EventListener = (event: KaiEvent) => void;
 
 export type PendingTransaction = Extract<KaiEvent, { kind: 'tx_pending' | 'tx_submitted' }>;
+export type ConfirmedTransaction = Extract<KaiEvent, { kind: 'tx_confirmed' }>;
+
+export interface UnexplainedRevertedTransaction {
+  confirmed: ConfirmedTransaction;
+  submitted?: PendingTransaction | undefined;
+}
 
 export interface HistoryQuery {
   afterId?: number | undefined;
@@ -16,6 +22,8 @@ export class EventBus {
   private events: KaiEvent[];
   private seq: number;
   private readonly pending = new Map<string, PendingTransaction>();
+  private readonly submittedByHash = new Map<string, PendingTransaction>();
+  private readonly unexplainedReverts = new Map<string, UnexplainedRevertedTransaction>();
   private readonly listeners = new Set<EventListener>();
 
   constructor(
@@ -46,11 +54,27 @@ export class EventBus {
     return [...this.pending.values()].find((event) => event.chainId === chainId);
   }
 
+  /**
+   * Returns a reverted tx_confirmed that has not yet emitted a matching on-chain tx_blocked event
+   * (for example after a crash between confirming the receipt and recording the revert explanation).
+   */
+  unexplainedRevertedTransaction(chainId: number): UnexplainedRevertedTransaction | undefined {
+    return [...this.unexplainedReverts.values()].find((entry) => entry.confirmed.chainId === chainId);
+  }
+
   private trackTransaction(event: KaiEvent): void {
     if (event.kind === 'tx_pending' || event.kind === 'tx_submitted') {
-      this.pending.set(event.hash.toLowerCase(), event);
+      const key = event.hash.toLowerCase();
+      this.pending.set(key, event);
+      this.submittedByHash.set(key, event);
     } else if (event.kind === 'tx_confirmed') {
-      this.pending.delete(event.hash.toLowerCase());
+      const key = event.hash.toLowerCase();
+      this.pending.delete(key);
+      if (event.status === 'reverted') {
+        this.unexplainedReverts.set(key, { confirmed: event, submitted: this.submittedByHash.get(key) });
+      }
+    } else if (event.kind === 'tx_blocked' && event.hash) {
+      this.unexplainedReverts.delete(event.hash.toLowerCase());
     }
   }
 

@@ -35,7 +35,7 @@ describe('mandate helpers', () => {
   it('builds explorer links for Sepolia and Hedera, none for anvil', () => {
     const hash = `0x${'1'.repeat(64)}`;
     expect(txExplorerUrl(11155111, hash)).toBe(`https://sepolia.etherscan.io/tx/${hash}`);
-    expect(txExplorerUrl(296, hash)).toBe(`https://hashscan.io/testnet/tx/${hash}`);
+    expect(txExplorerUrl(296, hash)).toBe(`https://hashscan.io/testnet/transaction/${hash}`);
     expect(txExplorerUrl(31337, hash)).toBeUndefined();
   });
 

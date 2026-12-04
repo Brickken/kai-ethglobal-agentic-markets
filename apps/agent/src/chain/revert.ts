@@ -51,6 +51,16 @@ export function describeRevert(error: unknown): string {
       }
       return reverted.reason ?? reverted.shortMessage;
     }
+    const rawDataHolder = error.walk((cause) => {
+      const data = (cause as { data?: unknown } | null)?.data;
+      return typeof data === 'string' && /^0x[0-9a-fA-F]{8,}$/.test(data);
+    }) as { data?: Hex } | null;
+    if (rawDataHolder?.data) {
+      const decoded = decodeRevertData(rawDataHolder.data);
+      if (decoded !== 'UNKNOWN_REVERT') {
+        return decoded;
+      }
+    }
     return error.shortMessage;
   }
   return error instanceof Error ? error.message : String(error);

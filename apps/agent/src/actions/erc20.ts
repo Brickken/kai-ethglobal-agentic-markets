@@ -6,6 +6,7 @@ export function prepareTransfer(params: { token: Address; to: Address; amount: b
     target: params.token,
     data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [params.to, params.amount] }),
     flows: [{ asset: params.token, direction: 'OUTFLOW', amount: params.amount }],
+    transfer: { token: params.token, recipient: params.to, amount: params.amount },
     description: `transfer ${params.amount} base units of ${params.token} to ${params.to}`,
   };
 }

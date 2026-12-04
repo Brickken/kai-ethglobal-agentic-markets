@@ -16,6 +16,18 @@ describe('parseConfig', () => {
     expect(config.deploymentsDir).toMatch(/contracts\/deployments$/);
   });
 
+  it('reuses bootstrap addresses when Treasury Transfer is selected explicitly', () => {
+    const token = '0x1111111111111111111111111111111111111111';
+    const recipient = '0x2222222222222222222222222222222222222222';
+    const env = { KAI_DEMO_TOKEN: token, TREASURY_ADDRESS: recipient };
+    expect(parseConfig(env).skill).toBeUndefined();
+    expect(parseConfig(env).treasuryTransfer).toBeUndefined();
+    const withSkill = parseConfig({ ...env, KAI_SKILL: 'treasury-transfer' });
+    expect(withSkill.skill).toBe('treasury-transfer');
+    expect(withSkill.treasuryTransfer).toEqual({ token, recipient });
+    expect(() => parseConfig({ KAI_SKILL: 'treasury-transfer' })).toThrow(/requires a nonzero/);
+  });
+
   it('enables interval runs only when a goal and valid interval are both set', () => {
     expect(parseConfig({ KAI_TRIGGER_INTERVAL_MS: '10000', KAI_TRIGGER_GOAL: ' Check the mandate ' }).trigger).toEqual({
       intervalMs: 10000,
@@ -38,5 +50,22 @@ describe('parseConfig', () => {
 
   it('rejects a malformed private key', () => {
     expect(() => parseConfig({ AGENT_PRIVATE_KEY: '0x1234' })).toThrow(/Invalid configuration/);
+  });
+
+  it('validates HCS audit configuration and Mirror Node override', () => {
+    const config = parseConfig({
+      KAI_HCS_TOPIC_ID: '0.0.123456',
+      HEDERA_OPERATOR_ID: '0.0.5000',
+      HEDERA_OPERATOR_KEY: '302e020100300506032b65700422042000',
+      HEDERA_MIRROR_NODE_URL: 'https://testnet.mirrornode.hedera.com',
+    });
+    expect(config.hcs).toEqual({
+      topicId: '0.0.123456',
+      operatorId: '0.0.5000',
+      operatorKey: '302e020100300506032b65700422042000',
+    });
+    expect(config.hederaMirrorNodeUrl).toBe('https://testnet.mirrornode.hedera.com');
+    expect(() => parseConfig({ KAI_HCS_TOPIC_ID: '0.0.123456' })).toThrow(/requires HEDERA_OPERATOR_ID/);
+    expect(() => parseConfig({ KAI_HCS_TOPIC_ID: 'bad-id' })).toThrow(/Invalid configuration/);
   });
 });
