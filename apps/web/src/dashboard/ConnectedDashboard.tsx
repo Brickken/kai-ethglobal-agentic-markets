@@ -112,7 +112,8 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
 
   const { agent, chainId, principal, registry, treasuryTransfer } = health.data;
-  if (agent && principal && registry) {
+  const hasMandateConnection = agent !== undefined && principal !== undefined && registry !== undefined;
+  if (hasMandateConnection) {
     mandatePanel = (
       <>
         {mandatePanel}
