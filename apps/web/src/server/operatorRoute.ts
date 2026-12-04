@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { type OperatorAccess, getOperatorAccess } from './operator';
-import type { AgentRead } from './agentReads';
+import type { AgentRead } from './agentTransport';
 
 const accessErrors = {
   'signed-out': { status: 401, message: 'Sign in with GitHub to continue.' },
@@ -13,13 +13,20 @@ export function dashboardJson(value: unknown, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-export async function withOperator<T>(request: Request, read: () => Promise<AgentRead<T>>) {
+export async function operatorRoute(request: Request, handle: () => Response | Promise<Response>) {
   const access = await getOperatorAccess(request.headers);
   if (access.status !== 'authorized') {
     const error = accessErrors[access.status];
     return dashboardJson({ error: error.message }, error.status);
   }
 
-  const result = await read();
-  return result.ok ? dashboardJson(result.data) : dashboardJson({ error: result.message }, result.status);
+  return handle();
+}
+
+export function agentJson<T>(result: AgentRead<T>, status = 200) {
+  return result.ok ? dashboardJson(result.data, status) : dashboardJson({ error: result.message }, result.status);
+}
+
+export function withOperator<T>(request: Request, read: () => Promise<AgentRead<T>>) {
+  return operatorRoute(request, async () => agentJson(await read()));
 }
