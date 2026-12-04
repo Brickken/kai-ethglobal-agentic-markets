@@ -1,21 +1,32 @@
 import type { Logger } from '../logger.ts';
 import { RunBusyError, RunPendingTransactionError, type RunManager } from './runs.ts';
 
+/** Schedule state reported on GET /health. */
+export type IntervalTriggerStatus =
+  { status: 'disabled' } | { status: 'enabled'; intervalMs: number; nextRunAt: string };
+
+export interface IntervalTrigger {
+  status(): IntervalTriggerStatus;
+  stop(): void;
+}
+
 export function startIntervalTrigger(options: {
   runs: Pick<RunManager, 'start'>;
   logger: Logger;
   intervalMs: number;
   goal: string;
-}): () => void {
+}): IntervalTrigger {
   const { runs, logger, intervalMs, goal } = options;
   const controller = new AbortController();
   let admitting = false;
+  let nextRunAt = Date.now() + intervalMs;
 
   async function tick(): Promise<void> {
+    nextRunAt += intervalMs;
     if (admitting || controller.signal.aborted) return;
     admitting = true;
     try {
-      const run = await runs.start(goal, controller.signal);
+      const run = await runs.start(goal, controller.signal, 'interval');
       logger.info({ runId: run.id }, 'Interval trigger started a run');
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -32,8 +43,14 @@ export function startIntervalTrigger(options: {
   const timer = setInterval(() => void tick(), intervalMs);
   timer.unref();
   logger.info({ intervalMs }, 'Interval trigger enabled');
-  return () => {
-    clearInterval(timer);
-    controller.abort();
+  return {
+    status: () =>
+      controller.signal.aborted
+        ? { status: 'disabled' }
+        : { status: 'enabled', intervalMs, nextRunAt: new Date(nextRunAt).toISOString() },
+    stop: () => {
+      clearInterval(timer);
+      controller.abort();
+    },
   };
 }

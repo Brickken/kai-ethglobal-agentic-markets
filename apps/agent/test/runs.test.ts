@@ -88,21 +88,21 @@ describe('run admission', () => {
       logger,
       identity: { agent, principal, chainId },
     });
-    const stop = startIntervalTrigger({ runs, goal: 'Scheduled goal', intervalMs: 1000, logger });
+    const trigger = startIntervalTrigger({ runs, goal: 'Scheduled goal', intervalMs: 1000, logger });
 
     try {
       await vi.advanceTimersByTimeAsync(1000);
       await expect(runs.start('Manual goal')).rejects.toBeInstanceOf(RunBusyError);
       await vi.advanceTimersByTimeAsync(3000);
       expect(reconcilePending).toHaveBeenCalledTimes(1);
-      stop();
+      trigger.stop();
       finishReconciliation();
       await vi.advanceTimersByTimeAsync(5000);
       expect(reconcilePending).toHaveBeenCalledTimes(1);
       expect(run).not.toHaveBeenCalled();
       expect(runs.list()).toEqual([]);
     } finally {
-      stop();
+      trigger.stop();
       vi.useRealTimers();
     }
   });
