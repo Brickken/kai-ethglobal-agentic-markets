@@ -58,6 +58,9 @@ export function TreasurySkill({
           <p className={styles.data}>
             Treasury <code>{context.recipient}</code>
           </p>
+          <p className={styles.muted}>
+            Review and edit the prepared goal before running it. RAMS applies the mandate to each transaction.
+          </p>
         </>
       )}
     </>

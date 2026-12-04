@@ -2,11 +2,11 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Address, Hash } from 'viem';
+import { WaitForTransactionReceiptTimeoutError, type Address, type Hash, type TransactionReceipt } from 'viem';
 import { Details } from '@/dashboard/DashboardPanels';
 import dashboard from '@/dashboard/dashboard.module.css';
 import { inspectAbi, transferSignature, type TransferDraft } from './mandateDraft';
-import { grantTransferMandate, inspectTarget, type MandateConnection } from './mandateWallet';
+import { grantTransferMandate, inspectTarget, readMandateReceipt, type MandateConnection } from './mandateWallet';
 import styles from './mandateBuilder.module.css';
 
 const draftFields = [
@@ -15,6 +15,12 @@ const draftFields = [
   ['cumulative', 'Cumulative cap (tokens)'],
   ['hours', 'Validity in hours'],
 ] as const;
+
+const receiptMessages = {
+  pending: 'Transaction broadcast',
+  success: 'Mandate confirmed',
+  reverted: 'Mandate transaction reverted',
+} as const;
 
 export function MandateBuilder({ connection, treasury }: { connection: MandateConnection; treasury?: Address }) {
   const router = useRouter();
@@ -30,9 +36,14 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
   });
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [hash, setHash] = useState<Hash>();
-  const [confirmed, setConfirmed] = useState(false);
+  const [broadcast, setBroadcast] = useState<{ hash: Hash; chainId: number }>();
+  const [receiptStatus, setReceiptStatus] = useState<keyof typeof receiptMessages>('pending');
   const [error, setError] = useState('');
+  const hash = broadcast?.hash;
+  const receiptMessage = busy ? 'Waiting for chain confirmation' : receiptMessages[receiptStatus];
+  const supportsTransfer = inspection?.functions.some(
+    (fn) => fn.signature === transferSignature && fn.stateMutability === 'nonpayable',
+  );
 
   async function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,22 +60,52 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
     }
   }
 
+  function applyReceipt(receipt: TransactionReceipt) {
+    setReceiptStatus(receipt.status);
+    if (receipt.status === 'success') router.refresh();
+  }
+
+  function editGrant() {
+    setBroadcast(undefined);
+    setReceiptStatus('pending');
+    setError('');
+    setReview(false);
+  }
+
   async function grant() {
     if (!inspection || !review) return;
     if (busy || hash) return;
     setBusy(true);
     setError('');
     try {
-      const receipt = await grantTransferMandate(connection, inspection.target, draft, setHash);
-      if (receipt.status !== 'success') {
-        setError('The mandate transaction reverted. Inspect the receipt before starting another grant.');
+      const receipt = await grantTransferMandate(connection, inspection.target, draft, (hash) =>
+        setBroadcast({ hash, chainId: connection.chainId }),
+      );
+      applyReceipt(receipt);
+    } catch (failure) {
+      if (failure instanceof WaitForTransactionReceiptTimeoutError) {
+        setError('Confirmation is taking longer than expected. Check the original transaction again.');
         return;
       }
-      setConfirmed(true);
-      router.refresh();
-    } catch (failure) {
       const message = failure instanceof Error ? failure.message.split('\n')[0] : undefined;
       setError(message ?? 'Could not confirm the mandate.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function checkConfirmation() {
+    if (!broadcast || busy) return;
+    if (receiptStatus !== 'pending') return;
+    setBusy(true);
+    setError('');
+    try {
+      const receipt = await readMandateReceipt(broadcast.chainId, broadcast.hash);
+      if (receipt) applyReceipt(receipt);
+      else setError('The transaction is still awaiting a receipt.');
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message.split('\n')[0] : undefined;
+      setError(message ?? 'Could not read the transaction receipt.');
     } finally {
       setBusy(false);
     }
@@ -108,6 +149,12 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
           <p>
             Grantable action for this deployment is ERC-20 transfer with a fixed recipient and finite spending caps.
           </p>
+          {!supportsTransfer && (
+            <p>
+              This ABI needs transfer(address,uint256) to build a transfer mandate. Change the contract or ABI to
+              continue.
+            </p>
+          )}
           {!connection.referenceTarget && (
             <p>A reference mandate is needed to load the principal’s on-chain compliance profile.</p>
           )}
@@ -162,7 +209,7 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
           />
           {!hash && (
             <div className={styles.actions}>
-              <button type="button" className={dashboard.button} disabled={busy} onClick={() => setReview(false)}>
+              <button type="button" className={dashboard.button} disabled={busy} onClick={editGrant}>
                 Edit grant
               </button>
               <button type="button" className={dashboard.button} disabled={busy} onClick={() => void grant()}>
@@ -172,11 +219,20 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
           )}
           {hash && (
             <p role="status">
-              {confirmed ? 'Mandate confirmed' : busy ? 'Waiting for chain confirmation' : 'Transaction broadcast'} ·{' '}
-              {hash}
+              {receiptMessage} · {hash}
             </p>
           )}
-          {confirmed && (
+          {hash && receiptStatus === 'pending' && !busy && (
+            <button type="button" className={dashboard.button} onClick={() => void checkConfirmation()}>
+              Check confirmation
+            </button>
+          )}
+          {receiptStatus === 'reverted' && (
+            <button type="button" className={dashboard.button} onClick={editGrant}>
+              Edit grant
+            </button>
+          )}
+          {receiptStatus === 'success' && (
             <button
               type="button"
               className={dashboard.button}
@@ -185,9 +241,7 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
                 setAbi('');
                 setInspection(undefined);
                 setSelected(false);
-                setReview(false);
-                setHash(undefined);
-                setConfirmed(false);
+                editGrant();
               }}
             >
               Build another mandate
