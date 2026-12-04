@@ -60,7 +60,18 @@ function describeReason(reason: string): string {
 
 function describeResult(call: PreparedCall, result: ExecutionResult): string {
   if (result.status === 'executed') {
-    return toJson({ status: 'EXECUTED', action: call.description, txHash: result.hash, block: result.blockNumber });
+    return toJson({
+      status: 'EXECUTED',
+      action: call.description,
+      txHash: result.hash,
+      block: result.blockNumber,
+      ...(result.explorerUrl ? { explorerUrl: result.explorerUrl } : {}),
+      ...(result.amountFormatted !== undefined ? { amount: result.amountFormatted } : {}),
+      ...(result.perTransactionCapFormatted !== undefined
+        ? { perTransactionCap: result.perTransactionCapFormatted }
+        : {}),
+      ...(result.treasuryBalanceFormatted !== undefined ? { treasuryBalance: result.treasuryBalanceFormatted } : {}),
+    });
   }
   if (result.status === 'pending') {
     return toJson({
@@ -74,6 +85,9 @@ function describeResult(call: PreparedCall, result: ExecutionResult): string {
       status: 'RECONCILED',
       txHash: result.hash,
       receiptStatus: result.receiptStatus,
+      ...(result.reason ? { reason: describeReason(result.reason) } : {}),
+      ...(result.reasonSource ? { reasonSource: result.reasonSource } : {}),
+      ...(result.treasuryBalanceFormatted !== undefined ? { treasuryBalance: result.treasuryBalanceFormatted } : {}),
       instruction: 'The previous transaction was reconciled. This request sent no new transaction.',
     });
   }
@@ -81,8 +95,15 @@ function describeResult(call: PreparedCall, result: ExecutionResult): string {
     status: 'BLOCKED',
     stage: result.stage,
     reason: describeReason(result.reason),
+    reasonSource: result.reasonSource,
     action: call.description,
     txHash: result.hash,
+    ...(result.explorerUrl ? { explorerUrl: result.explorerUrl } : {}),
+    ...(result.amountFormatted !== undefined ? { amount: result.amountFormatted } : {}),
+    ...(result.perTransactionCapFormatted !== undefined
+      ? { perTransactionCap: result.perTransactionCapFormatted }
+      : {}),
+    ...(result.treasuryBalanceFormatted !== undefined ? { treasuryBalance: result.treasuryBalanceFormatted } : {}),
     instruction: 'The call was blocked. Resolve the cause before trying again.',
   });
 }
