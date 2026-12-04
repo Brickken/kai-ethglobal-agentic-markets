@@ -7,6 +7,7 @@ import { standaloneExecutorFactoryAbi, supportsEip7702 } from '@kai/shared';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
 import { RunManager } from './agent/runs.ts';
+import { startIntervalTrigger } from './agent/intervalTrigger.ts';
 import { createKaiTools } from './agent/tools.ts';
 import { createApp } from './api/server.ts';
 import { createChainContext } from './chain/clients.ts';
@@ -125,15 +126,20 @@ const app = createApp({
   },
 });
 
+let stopTrigger: (() => void) | undefined;
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   logger.info(
     { url: `http://${info.address}:${info.port}`, chainId: config.chainId, model: config.model },
     'Kai agent API listening',
   );
+  if (runs && config.trigger) {
+    stopTrigger = startIntervalTrigger({ runs, logger, ...config.trigger });
+  }
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
+    stopTrigger?.();
     logger.info({ signal }, 'shutting down');
     server.close(() => process.exit(0));
   });

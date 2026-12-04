@@ -6,6 +6,7 @@ describe('parseConfig', () => {
     const config = parseConfig({ AGENT_PRIVATE_KEY: '', PORT: '9000', KAI_ENFORCEMENT_DEMO: 'true' });
     expect(config.corsOrigin).toBe('http://localhost:3000');
     expect(config.runApiToken).toBeUndefined();
+    expect(config.trigger).toBeUndefined();
     expect(config.port).toBe(9000);
     expect(config.chainId).toBe(11155111);
     expect(config.model).toBe('claude-opus-5-5');
@@ -13,6 +14,18 @@ describe('parseConfig', () => {
     expect(config.agentPrivateKey).toBeUndefined();
     expect(config.enforcementDemo).toBe(true);
     expect(config.deploymentsDir).toMatch(/contracts\/deployments$/);
+  });
+
+  it('enables interval runs only when a goal and valid interval are both set', () => {
+    expect(parseConfig({ KAI_TRIGGER_INTERVAL_MS: '10000', KAI_TRIGGER_GOAL: ' Check the mandate ' }).trigger).toEqual({
+      intervalMs: 10000,
+      goal: 'Check the mandate',
+    });
+    expect(() => parseConfig({ KAI_TRIGGER_INTERVAL_MS: '10000' })).toThrow(/together/);
+    expect(() => parseConfig({ KAI_TRIGGER_GOAL: 'Check the mandate' })).toThrow(/together/);
+    expect(() => parseConfig({ KAI_TRIGGER_INTERVAL_MS: '2147483648', KAI_TRIGGER_GOAL: 'Check' })).toThrow(
+      /Invalid configuration/,
+    );
   });
 
   it.each(['*', 'https://ui.example/path', 'https://ui.example/'])('rejects invalid CORS origin %s', (origin) => {

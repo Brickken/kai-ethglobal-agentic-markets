@@ -2,6 +2,7 @@ import { TransferReplayError } from '@kai/sim';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, type AppDeps, type AppStatus } from '../src/api/server.ts';
 import { RunManager, type GoalRunner } from '../src/agent/runs.ts';
+import { startIntervalTrigger } from '../src/agent/intervalTrigger.ts';
 import type { MandateService } from '../src/chain/mandate.ts';
 import { EventBus } from '../src/events/bus.ts';
 import { createLogger, type Logger } from '../src/logger.ts';
@@ -186,6 +187,42 @@ describe('agent API', () => {
     expect(await response.json()).toMatchObject({ code: 'TRANSACTION_PENDING', txHash: hash });
     expect(runs.list()).toEqual([]);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('shares admission with the real interval trigger and skips ticks while pending or running', async () => {
+    vi.useFakeTimers();
+    const run = vi.fn(() => new Promise<string>(() => {}));
+    const { app, bus, runs } = setup({ run });
+    const hash = `0x${'ab'.repeat(32)}` as const;
+    bus.publish({ kind: 'tx_pending', chainId: 31337, hash, target: principal, action: '0x01' });
+    const stop = startIntervalTrigger({
+      runs,
+      goal: 'Scheduled goal',
+      intervalMs: 1000,
+      logger: createLogger('silent'),
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(3000);
+      const pending = await app.request('/runs', post('Run once while pending'));
+      expect(pending.status).toBe(409);
+      expect(await pending.json()).toMatchObject({ code: 'TRANSACTION_PENDING', txHash: hash });
+      expect(runs.list()).toEqual([]);
+      expect(run).not.toHaveBeenCalled();
+
+      bus.publish({ kind: 'tx_confirmed', chainId: 31337, hash, blockNumber: '1', status: 'success' });
+      await vi.advanceTimersByTimeAsync(1000);
+      const admitted = runs.list()[0];
+      expect(admitted).toMatchObject({ status: 'running', goal: 'Scheduled goal' });
+      const busy = await app.request('/runs', post('Run once while the trigger is running'));
+      expect(busy.status).toBe(409);
+      expect(await busy.json()).toMatchObject({ activeRunId: admitted?.id });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(bus.history().filter((event) => event.kind === 'run_started')).toHaveLength(1);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 
   it('starts a run, rejects a second one while busy, and records the lifecycle events', async () => {

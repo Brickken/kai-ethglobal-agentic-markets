@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RunBusyError, RunManager, RunPendingTransactionError } from '../src/agent/runs.ts';
+import { startIntervalTrigger } from '../src/agent/intervalTrigger.ts';
 import { EventBus } from '../src/events/bus.ts';
 import { MemoryEventStore } from '../src/events/store.ts';
 import { createLogger } from '../src/logger.ts';
@@ -62,5 +63,47 @@ describe('run admission', () => {
     finishReconciliation();
     await first;
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops future interval ticks and cancels admission still waiting on a receipt during shutdown', async () => {
+    vi.useFakeTimers();
+    const bus = new EventBus();
+    bus.publish({ kind: 'tx_pending', chainId, hash, target: principal, action: '0x01' });
+    let finishReconciliation!: () => void;
+    const reconcilePending = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishReconciliation = () => {
+            bus.publish({ kind: 'tx_confirmed', chainId, hash, blockNumber: '1', status: 'success' });
+            resolve();
+          };
+        }),
+    );
+    const run = vi.fn(async () => 'done');
+    const logger = createLogger('silent');
+    const runs = new RunManager({
+      runner: { run },
+      bus,
+      reconcilePending,
+      logger,
+      identity: { agent, principal, chainId },
+    });
+    const stop = startIntervalTrigger({ runs, goal: 'Scheduled goal', intervalMs: 1000, logger });
+
+    try {
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(runs.start('Manual goal')).rejects.toBeInstanceOf(RunBusyError);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reconcilePending).toHaveBeenCalledTimes(1);
+      stop();
+      finishReconciliation();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(reconcilePending).toHaveBeenCalledTimes(1);
+      expect(run).not.toHaveBeenCalled();
+      expect(runs.list()).toEqual([]);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
   });
 });

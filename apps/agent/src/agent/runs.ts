@@ -88,7 +88,8 @@ export class RunManager {
   }
 
   /** Shared admission point for manual and scheduled runs. */
-  async start(goal: string): Promise<RunRecord> {
+  async start(goal: string, signal?: AbortSignal): Promise<RunRecord> {
+    signal?.throwIfAborted();
     if (this.active || this.starting) {
       throw new RunBusyError(this.active);
     }
@@ -101,6 +102,7 @@ export class RunManager {
         if (unresolved) throw new RunPendingTransactionError(unresolved.hash);
       }
 
+      signal?.throwIfAborted();
       const id = randomUUID();
       const record: RunRecord = { id, goal, status: 'running', startedAt: new Date().toISOString() };
       this.deps.bus.publish({ kind: 'run_started', runId: id, chainId, goal, agent, principal });

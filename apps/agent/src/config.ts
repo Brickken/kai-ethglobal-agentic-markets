@@ -29,6 +29,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8787),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   CORS_ORIGIN: originSchema.default('http://localhost:3000'),
+  KAI_TRIGGER_INTERVAL_MS: z.coerce.number().int().positive().max(2_147_483_647).optional(),
+  KAI_TRIGGER_GOAL: z.string().trim().min(1).max(4000).optional(),
   KAI_RUN_API_TOKEN: z
     .string()
     .min(32)
@@ -55,6 +57,7 @@ export interface KaiConfig {
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
   corsOrigin: string;
   runApiToken: string | undefined;
+  trigger: { intervalMs: number; goal: string } | undefined;
   chainId: number;
   rpcUrl: string | undefined;
   simulationEthereumRpcUrl: string | undefined;
@@ -79,12 +82,18 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     throw new Error(`Invalid configuration:\n${z.prettifyError(parsed.error)}`);
   }
   const e = parsed.data;
+  const intervalMs = e.KAI_TRIGGER_INTERVAL_MS;
+  const goal = e.KAI_TRIGGER_GOAL;
+  if ((intervalMs === undefined) !== (goal === undefined)) {
+    throw new Error('Set KAI_TRIGGER_INTERVAL_MS and KAI_TRIGGER_GOAL together.');
+  }
   return {
     host: e.HOST,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
     corsOrigin: e.CORS_ORIGIN,
     runApiToken: e.KAI_RUN_API_TOKEN,
+    trigger: intervalMs !== undefined && goal !== undefined ? { intervalMs, goal } : undefined,
     chainId: e.KAI_CHAIN_ID,
     rpcUrl: e.KAI_RPC_URL,
     simulationEthereumRpcUrl: e.SIM_ETHEREUM_RPC_URL,
