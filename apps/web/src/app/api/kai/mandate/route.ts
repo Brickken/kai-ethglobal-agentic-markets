@@ -1,5 +1,5 @@
-import { addressSchema, readAgentMandate } from '../../../../server/agentReads';
-import { withOperator } from '../../../../server/operatorRoute';
+import { addressSchema, readAgentMandate } from '@/server/agentReads';
+import { withOperator } from '@/server/operatorRoute';
 
 export function GET(request: Request) {
   return withOperator(request, async () => {

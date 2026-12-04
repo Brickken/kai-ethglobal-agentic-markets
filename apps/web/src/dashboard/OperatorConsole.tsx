@@ -24,6 +24,7 @@ const commands = [
 const hourglass = renderHourglass({ top: 0.5, frame: 0, flowing: false }).join('\n');
 
 interface IConsoleEntry {
+  id: number;
   command: string;
   output: readonly string[];
 }
@@ -50,6 +51,7 @@ export function OperatorConsole({ snapshot = previewSnapshot }: { snapshot?: ICo
   const [entries, setEntries] = useState<IConsoleEntry[]>([]);
   const root = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const nextEntryId = useRef(0);
 
   useGSAP(
     () => {
@@ -67,9 +69,13 @@ export function OperatorConsole({ snapshot = previewSnapshot }: { snapshot?: ICo
     const command = value.trim().toLowerCase();
     if (!command) return;
 
-    const output = commandOutput(command, snapshot);
     setInput('');
-    setEntries((previous) => (command === 'clear' ? [] : [...previous.slice(-19), { command, output }]));
+    if (command === 'clear') {
+      setEntries([]);
+      return;
+    }
+    const entry = { id: nextEntryId.current++, command, output: commandOutput(command, snapshot) };
+    setEntries((previous) => [...previous.slice(-19), entry]);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -105,8 +111,8 @@ export function OperatorConsole({ snapshot = previewSnapshot }: { snapshot?: ICo
       </div>
       <div ref={log} className={styles.log} role="log" aria-label="Console output">
         <p>{snapshot.status}</p>
-        {entries.map(({ command, output }, index) => (
-          <div className={styles.entry} key={index}>
+        {entries.map(({ id, command, output }) => (
+          <div className={styles.entry} key={id}>
             <p className={styles.echo}>$ {command}</p>
             {output.map((line, lineIndex) => (
               <p key={lineIndex}>{line}</p>

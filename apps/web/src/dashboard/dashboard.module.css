@@ -1,3 +1,4 @@
+/* Dashboard shell and panel layout. Theme variables live in scene.module.css. */
 .shell {
   min-height: 100dvh;
   isolation: isolate;
@@ -257,11 +258,11 @@
 }
 
 [data-theme='neon'] .panel,
-[data-theme='cobra'] .panel {
+[data-theme='dojo'] .panel {
   border-radius: 4px 18px 4px 18px;
 }
 [data-theme='neon'] .button,
-[data-theme='cobra'] .button {
+[data-theme='dojo'] .button {
   border-radius: 4px 14px 4px 14px;
 }
 

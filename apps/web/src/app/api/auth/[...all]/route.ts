@@ -1,6 +1,6 @@
 import { toNextJsHandler } from 'better-auth/next-js';
-import { auth } from '../../../../server/operator';
-import { dashboardJson } from '../../../../server/operatorRoute';
+import { auth } from '@/server/operator';
+import { dashboardJson } from '@/server/operatorRoute';
 
 const handler = auth ? toNextJsHandler(auth) : null;
 const getPaths = new Set(['/api/auth/callback/github', '/api/auth/get-session']);

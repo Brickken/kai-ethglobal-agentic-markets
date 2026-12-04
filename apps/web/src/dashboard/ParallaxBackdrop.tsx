@@ -5,7 +5,7 @@ import { gsap, prefersReducedMotion, useGSAP } from './motion';
 import styles from './scene.module.css';
 import type { TThemeId } from './themes';
 
-/** Original palm silhouette (trunk + fronds), drawn for Kairos. */
+/** Palm silhouette reused from the timeline simulator. */
 function Palm({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 200 400" fill="currentColor" aria-hidden>
@@ -21,7 +21,7 @@ function Palm({ className }: { className?: string }) {
   );
 }
 
-/** Original agent silhouette for COBRA KAI: a robot agent in a fighting stance, with a red headband. */
+/** Robot silhouette reused from the timeline simulator. */
 function Agent({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 220 400" aria-hidden>
@@ -54,15 +54,12 @@ const LAYERS = [
   { className: 'layerOrbs', depth: 60 },
 ] as const;
 
-/** Emblem behind the windows in the COBRA KAI theme (public/themes/cobra.webp). */
-const COBRA_IMAGE = 'url(/themes/cobra.webp)';
-
-export function ParallaxBackdrop({ scrolling, theme }: { scrolling: boolean; theme: TThemeId }) {
+export function ParallaxBackdrop({ scrolling, theme }: { scrolling?: boolean; theme: TThemeId }) {
   const root = useRef<HTMLDivElement>(null);
 
   useGSAP(
     () => {
-      if (prefersReducedMotion()) return;
+      if (scrolling === undefined || prefersReducedMotion()) return;
       const layers = gsap.utils.toArray<HTMLElement>('[data-depth]');
 
       // Ambient drift so the scene breathes even without input.
@@ -89,14 +86,6 @@ export function ParallaxBackdrop({ scrolling, theme }: { scrolling: boolean; the
         { backgroundPosition: '0px 0px' },
         { backgroundPosition: '0px 60px', duration: 1.6, repeat: -1, ease: 'none' },
       );
-      gsap.to(`.${styles.cobra}`, {
-        scale: 1.03,
-        yPercent: -1.5,
-        duration: 4.5,
-        repeat: -1,
-        yoyo: true,
-        ease: 'sine.inOut',
-      });
       gsap.to(`.${styles.palms} svg`, {
         rotation: 1.6,
         transformOrigin: '50% 100%',
@@ -154,14 +143,9 @@ export function ParallaxBackdrop({ scrolling, theme }: { scrolling: boolean; the
           )}
         </div>
       ))}
-      {theme === 'cobra' && (
-        <div className={styles.scenery} data-depth={24}>
-          <div className={styles.cobra} style={{ backgroundImage: COBRA_IMAGE }} />
-        </div>
-      )}
       <div className={styles.scenery} data-depth={46}>
         <div className={styles.palms}>
-          {theme === 'cobra' ? (
+          {theme === 'dojo' ? (
             <>
               <Agent className={styles.palmLeft} />
               <Agent className={styles.palmRight} />

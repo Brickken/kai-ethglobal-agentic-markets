@@ -1,5 +1,5 @@
 import { isKaiChainId, kaiChains } from '@kai/shared';
-import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '../server/agentReads';
+import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
 import { DashboardPanels, Details, type IDetail } from './DashboardPanels';
 
 function displayNetwork(chainId: number) {

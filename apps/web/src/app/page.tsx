@@ -1,11 +1,11 @@
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
-import { AuthButton } from '../dashboard/AuthButton';
-import { ConnectedDashboard } from '../dashboard/ConnectedDashboard';
-import { DashboardPanels, Panel } from '../dashboard/DashboardPanels';
-import { DashboardShell } from '../dashboard/DashboardShell';
-import styles from '../dashboard/dashboard.module.css';
-import { getOperatorAccess } from '../server/operator';
+import { AuthButton } from '@/dashboard/AuthButton';
+import { ConnectedDashboard } from '@/dashboard/ConnectedDashboard';
+import { DashboardPanels, Panel } from '@/dashboard/DashboardPanels';
+import { DashboardShell } from '@/dashboard/DashboardShell';
+import styles from '@/dashboard/dashboard.module.css';
+import { getOperatorAccess } from '@/server/operator';
 
 const signInMessage = {
   'signed-out': 'Sign in with an authorized GitHub account to open the dashboard.',

@@ -1,3 +1,4 @@
+/* CRT console, command menu, and output. Theme variables live in scene.module.css. */
 .screen {
   position: relative;
   overflow: hidden;

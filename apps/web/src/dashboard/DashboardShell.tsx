@@ -26,7 +26,7 @@ export function DashboardShell({
 }) {
   const wipe = useRef<HTMLDivElement>(null);
   const { theme, cycle } = useTheme(wipe);
-  const [isStacked, setIsStacked] = useState(true);
+  const [isStacked, setIsStacked] = useState<boolean>();
   const currentTheme = themeOf(theme);
 
   useEffect(() => {
