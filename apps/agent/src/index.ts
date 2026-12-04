@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { replayTransfers } from '@kai/sim';
 import { serve } from '@hono/node-server';
+import { standaloneExecutorFactoryAbi, supportsEip7702 } from '@kai/shared';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
 import { RunManager } from './agent/runs.ts';
@@ -42,14 +43,23 @@ const disabledReason = !deployment
         : undefined;
 
 let runs: RunManager | undefined;
-if (mandate && chain.agent && config.principalAddress && config.runApiToken) {
+if (deployment && mandate && chain.agent && config.principalAddress && config.runApiToken) {
   const principal = config.principalAddress;
+  const executor = supportsEip7702(config.chainId)
+    ? principal
+    : await chain.publicClient.readContract({
+        address: deployment.standaloneExecutorFactory,
+        abi: standaloneExecutorFactoryAbi,
+        functionName: 'executorOf',
+        args: [principal],
+      });
   const execution = new ExecutionService({ chain, mandate, bus, logger, enforcementDemo: config.enforcementDemo });
   const systemPrompt = buildSystemPrompt({
     chainName: chain.chain.name,
     chainId: config.chainId,
     agent: chain.agent.address,
     principal,
+    executor,
     tokens: tokens.known,
     venues: config.uniswapV3SwapRouter ? [`Uniswap v3 SwapRouter02: ${config.uniswapV3SwapRouter}`] : [],
   });
@@ -57,6 +67,7 @@ if (mandate && chain.agent && config.principalAddress && config.runApiToken) {
     chainId: config.chainId,
     agent: chain.agent.address,
     principal,
+    executor,
     mandate,
     execution,
     tokens,

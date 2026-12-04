@@ -5,7 +5,6 @@ import {
   addressWord,
   deploymentSchema,
   kaiEventSchema,
-  kaiVaultAbi,
   mandateReasonFromIndex,
   selectorOf,
   supportsEip7702,
@@ -46,24 +45,17 @@ describe('mandate helpers', () => {
     expect(supportsEip7702(31337)).toBe(true);
   });
 
-  it('accepts deployments with or without a KaiVault address and exposes vault ABI entries', () => {
-    const base = {
+  it('parses a deployment as the deploy script writes it, with no tokens', () => {
+    const deployment = deploymentSchema.parse({
       chainId: 296,
       deployer: '0x0000000000000000000000000000000000000001',
-      enforcer: '0x0000000000000000000000000000000000000002',
       complianceProvider: '0x0000000000000000000000000000000000000003',
       agentMandate: '0x0000000000000000000000000000000000000004',
       agentExecutor: '0x0000000000000000000000000000000000000005',
+      standaloneExecutorFactory: '0x0000000000000000000000000000000000000006',
       deployedAtBlock: 100,
-      tokens: {},
-    };
-    expect(deploymentSchema.parse(base).kaiVault).toBeUndefined();
-    expect(deploymentSchema.parse({ ...base, kaiVault: '0x0000000000000000000000000000000000000006' }).kaiVault).toBe(
-      '0x0000000000000000000000000000000000000006',
-    );
-    const names = kaiVaultAbi.filter((item) => 'name' in item).map((item) => item.name);
-    expect(names).toEqual(expect.arrayContaining(['execute', 'executePayable', 'ownerCall', 'setFeeLimits']));
-    expect(names).toEqual(expect.arrayContaining(['FeeOverCap', 'FeeOverBudget', 'NotOwner', 'OwnerCallFailed']));
+    });
+    expect(deployment.tokens).toEqual({});
   });
 });
 

@@ -36,24 +36,25 @@ intents; ENS, ERC-8004, Uniswap and a forecast skill remain integration work.
 
 [Hedera's deployment documentation](https://docs.hedera.com/evm/development/deploying) says EIP-7702 and type-4
 transactions are disabled (HIP-1340 not yet enabled); the [Pectra release note](https://hedera.com/blog/hip-1341-bringing-ethereums-pectra-upgrade-to-hedera/)
-describes activation as a separate step. On Hedera Testnet, Kai uses `KaiVault` — an owner-controlled contract account
-that extends the unchanged ERC-8226 reference `AgentExecutor` and acts as the RAMS principal:
+describes activation as a separate step. On Hedera Testnet, Kai uses a `StandaloneExecutor` (ERC-8226 venue 3), one
+per principal, created by the `StandaloneExecutorFactory`:
 
+- The principal stays the principal's EOA. The compliance record, the mandates and the audit trail name the EOA, and
+  the principal grants and revokes mandates directly from its wallet.
+- The principal funds its executor. The executor holds the assets and is the caller that targets such as the
+  SaucerSwap router see, so swaps work. It measures its own balances and records them as the principal's flows, with
+  the `RECORDER_ROLE` that the factory grants it.
 - `execute(address target, bytes data)` keeps the exact `AgentExecutor` ABI and revert errors (`CannotExecute`,
-  `MandateBlocked`, `CallFailed`), so the agent runtime only needs `PRINCIPAL_ADDRESS` set to the vault address.
-- `ownerCall(address target, uint256 value, bytes data)` lets the vault owner handle HTS token association (HIP-719
-  `associate()`), approvals, withdrawals, and self-granting mandates (`msg.sender == principal == vault`, empty
-  signature). The agent cannot call `ownerCall` (`NotOwner`).
-- `executePayable(address target, bytes data, uint256 value)` applies the same RAMS mandate gate while forwarding a
-  native HBAR fee for fee-charging targets (SaucerSwap V2 liquidity calls charge ~1 HBAR), bounded by owner-set
-  `feeCapPerCall` and `feeBudget` (`FeeOverCap`, `FeeOverBudget`).
+  `MandateBlocked`, `CallFailed`). The agent runtime keeps `PRINCIPAL_ADDRESS` set to the EOA and finds the executor
+  with `factory.executorOf(principal)`.
+- `withdraw(token, amount)` lets only the principal take assets back.
+- Contracts created through the EVM on Hedera have unlimited automatic token associations, so the executor needs no
+  `associate()` call. There is no payable execution: SaucerSwap LP calls that charge an HBAR fee are out of scope.
 
-Migration note: switching later from `KaiVault` to an EIP-7702 EOA once Hedera enables HIP-1340 requires only
-configuration changes in the backend, but is not zero-change operationally — mandates are keyed by
-`(agent, principal, target)`, so the EOA must re-grant them, funds must leave the vault, and HTS tokens must be
-associated to the EOA.
+Migration note: once Hedera enables HIP-1340, the EOA delegates to the shared `AgentExecutor` as on Ethereum. The
+mandates stay valid because the principal does not change. Only the funds move from the executor back to the EOA.
 
-Hedera fork spikes (Dec 3) validated SAUCE → WHBAR swaps and an LP rebalance through `KaiVault` against real
+Hedera fork spikes (Dec 3) validated SAUCE → WHBAR swaps and an LP rebalance through a contract account against real
 SaucerSwap V2 contracts and HTS tokens. Target the WHBAR/SAUCE swap rebalance first, with LP rebalance as a stretch
 goal. Validate token association on live Hedera Testnet (including the position NFT if LP is enabled), keep decrease
 liquidity, collect and add liquidity as separate mandate-checked calls, and require live Hedera Testnet receipts
@@ -99,7 +100,7 @@ flowchart TD
     Preview -->|Timeline and block reasons| Wizard
     Wizard -->|Start goal after signature| Runtime
     Wizard -.->|Sign target mandates and any token approvals| Ethereum["RAMS on local Ethereum fork"]
-    Wizard -.-> Vault["Hedera contract account candidate"]
+    Wizard -.-> Vault["Principal's StandaloneExecutor on Hedera"]
     Vault -.-> Hedera["RAMS and SaucerSwap on Hedera Testnet"]
     Triggers["Scheduled or market triggers"] -.-> Runtime
     MCP["Optional MCP endpoint advertised through ENS"] -.-> Runtime
@@ -130,7 +131,7 @@ Regenerate them once the contracts PR lands.
 
 | #   | Item                                                                                               | Owner           | Status                                      |
 | --- | -------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------- |
-| 1   | Contracts: vendored RAMS, `KaiToken`, deploy script, stack tests                                   | Thamer          | Done locally (6 Kai + 123 upstream tests)   |
+| 1   | Contracts: vendored RAMS, `StandaloneExecutor` and its factory, deploy script, tests               | Thamer          | Deployed on Sepolia and Hedera Testnet      |
 | 2   | Deploy and verify on a local Ethereum fork                                                         | Thamer          | To do                                       |
 | 3   | Agent service: config, chain clients, mandate reader, execution pipeline, event bus, SSE API       | Davide          | Done locally (19 tests, anvil end-to-end)   |
 | 4   | Agent brain: Claude tool runner, system prompt, tools (mandate, balances, transfer, approve, swap) | Davide          | Code done, not yet run against the live API |
@@ -160,10 +161,10 @@ payments for data, Aave.
 
 - [ ] Exact submission deadline and timezone, from the ETHGlobal dashboard.
 - [ ] Official Hedera, ENS and Uniswap prize requirements. Pick the 3 partner prizes (confirm whether a SaucerSwap swap
-      through `KaiVault` qualifies for Hedera, and whether ENS / Uniswap / ERC-8004 prizes require Sepolia or accept an
-      Ethereum fork).
-- [ ] Land `contracts/src/KaiVault.sol` and Foundry tests in the contracts PR, then verify live Hedera Testnet receipts
-      (one executed and one blocked `execute` call through `KaiVault`) with a funded Testnet account.
+      through the `StandaloneExecutor` qualifies for Hedera, and whether ENS / Uniswap / ERC-8004 prizes require Sepolia
+      or accept an Ethereum fork).
+- [ ] Verify live Hedera Testnet receipts (one executed and one blocked `execute` call through the principal's
+      `StandaloneExecutor`) with a funded Testnet account.
 - [ ] Default AI execution mode: Kai's built-in Claude runner (PR #1) or bring-your-own-AI via MCP + OAuth?
 - [ ] Pre-existing code disclosure: how to bring in `timeline-sim-next` pieces (forecasting / wizard step 4b) while
       complying with ETHGlobal's "written during the event" rule.

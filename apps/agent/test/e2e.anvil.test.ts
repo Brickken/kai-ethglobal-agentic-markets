@@ -1,6 +1,7 @@
 /**
- * End-to-end test of the on-chain path, without the LLM: anvil, the Foundry deploy script, the principal bootstrap
- * (compliance, EIP-7702 delegation, kUSDC mandate), then the agent's execution service and tools.
+ * End-to-end test of the on-chain path, without the LLM: anvil, the Foundry deploy script, an OpenZeppelin ERC20Mock
+ * as the demo token, the principal bootstrap (compliance, EIP-7702 delegation, transfer mandate), then the agent's
+ * execution service and tools.
  * Opt-in: KAI_E2E=1 pnpm --filter @kai/agent test. Needs Foundry (anvil, forge) on PATH or in ~/.foundry/bin.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -8,7 +9,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestClient, erc20Abi, http, parseUnits, type Address } from 'viem';
+import {
+  createTestClient,
+  createWalletClient,
+  erc20Abi,
+  getAddress,
+  http,
+  parseAbi,
+  parseUnits,
+  type Address,
+} from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { deploymentSchema, type Deployment } from '@kai/shared';
 import { prepareTransfer } from '../src/actions/erc20.ts';
@@ -27,7 +37,6 @@ const KEYS = {
   deployer: '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
   principal: '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
   agent: '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a',
-  enforcer: '0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6',
 } as const;
 
 const PORT = 8555;
@@ -40,6 +49,7 @@ const contractsDir = join(repoRoot, 'contracts');
 describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
   let anvil: ChildProcess | undefined;
   let deployment: Deployment;
+  let token: Address;
   let chain: ChainContext;
   let mandate: MandateService;
   let bus: EventBus;
@@ -73,8 +83,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
         env: {
           ...process.env,
           PATH: foundryPath,
-          DEPLOYER_PRIVATE_KEY: KEYS.deployer,
-          ENFORCER_ADDRESS: privateKeyToAccount(KEYS.enforcer).address,
+          PRIVATE_KEY_DEPLOYER_ANVIL: KEYS.deployer,
         },
       },
     );
@@ -85,6 +94,38 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(existsSync(file)).toBe(true);
     deployment = deploymentSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
 
+    const create = spawnSync(
+      'forge',
+      [
+        'create',
+        'lib/openzeppelin-contracts/contracts/mocks/token/ERC20Mock.sol:ERC20Mock',
+        '--rpc-url',
+        RPC_URL,
+        '--private-key',
+        KEYS.deployer,
+        '--broadcast',
+      ],
+      { cwd: contractsDir, encoding: 'utf8', env: { ...process.env, PATH: foundryPath } },
+    );
+    const deployedTo = /Deployed to: (0x[0-9a-fA-F]{40})/.exec(create.stdout)?.[1];
+    if (!deployedTo) {
+      throw new Error(`forge create failed:\n${create.stdout}\n${create.stderr}`);
+    }
+    token = getAddress(deployedTo);
+    const asDeployer = createWalletClient({
+      chain: chain.chain,
+      transport: http(RPC_URL),
+      account: privateKeyToAccount(KEYS.deployer),
+    });
+    await chain.publicClient.waitForTransactionReceipt({
+      hash: await asDeployer.writeContract({
+        address: token,
+        abi: parseAbi(['function mint(address account, uint256 amount)']),
+        functionName: 'mint',
+        args: [principal.address, parseUnits('10000', 18)],
+      }),
+    });
+
     await bootstrapPrincipal({
       chain,
       rpcUrl: RPC_URL,
@@ -92,6 +133,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
       deployer: privateKeyToAccount(KEYS.deployer),
       principal,
       agent: chain.agent!.address,
+      token,
       treasury: TREASURY,
       rateLimitDemo: true,
     });
@@ -103,7 +145,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     anvil?.kill();
   });
 
-  const usdc = () => deployment.tokens.kUSDC as Address;
+  const usdc = () => token;
   const balanceOf = (owner: Address) =>
     chain.publicClient.readContract({ address: usdc(), abi: erc20Abi, functionName: 'balanceOf', args: [owner] });
 
@@ -117,21 +159,21 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(view.actions).toHaveLength(1);
     expect(view.actions[0]?.selector).toBe('0xa9059cbb');
     expect(view.limits[0]).toMatchObject({
-      maxTransactionValue: parseUnits('1000', 6),
-      capacity: parseUnits('500', 6),
-      available: parseUnits('500', 6),
-      refillAmount: parseUnits('100', 6),
+      maxTransactionValue: parseUnits('1000', 18),
+      capacity: parseUnits('500', 18),
+      available: parseUnits('500', 18),
+      refillAmount: parseUnits('100', 18),
       refillPeriod: 3600,
     });
   });
 
   it('executes an in-mandate transfer through the principal account', async () => {
     const result = await execution(false).execute(
-      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('100', 6) }),
-      { principal: principal.address, runId: 'e2e' },
+      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('100', 18) }),
+      { principal: principal.address, executor: principal.address, runId: 'e2e' },
     );
     expect(result.status).toBe('executed');
-    expect(await balanceOf(TREASURY)).toBe(parseUnits('100', 6));
+    expect(await balanceOf(TREASURY)).toBe(parseUnits('100', 18));
     expect(bus.history({ runId: 'e2e' }).map((event) => event.kind)).toEqual([
       'mandate_checked',
       'tx_submitted',
@@ -142,14 +184,15 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
   it('blocks a transfer to a recipient outside the mandate at preflight', async () => {
     const result = await execution(false).execute(prepareTransfer({ token: usdc(), to: ATTACKER, amount: 1n }), {
       principal: principal.address,
+      executor: principal.address,
     });
     expect(result).toMatchObject({ status: 'blocked', stage: 'preflight', reason: 'CONSTRAINT_FAILED' });
   });
 
   it('blocks an amount over the per-transaction cap at preflight', async () => {
     const result = await execution(false).execute(
-      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('1500', 6) }),
-      { principal: principal.address },
+      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('1500', 18) }),
+      { principal: principal.address, executor: principal.address },
     );
     expect(result).toMatchObject({ status: 'blocked', stage: 'preflight', reason: 'OVER_TX_CAP' });
   });
@@ -157,8 +200,8 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
   it('lets the chain revert the same call when the agent skips its own checks (enforcement demo)', async () => {
     const before = await balanceOf(TREASURY);
     const result = await execution(true).execute(
-      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('1500', 6) }),
-      { principal: principal.address, runId: 'demo' },
+      prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('1500', 18) }),
+      { principal: principal.address, executor: principal.address, runId: 'demo' },
     );
     expect(result).toMatchObject({ status: 'blocked', stage: 'onchain', reason: 'OVER_TX_CAP' });
     expect(result.status === 'blocked' && result.hash).toBeTruthy();
@@ -176,16 +219,17 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
         chainId: 31337,
         agent: chain.agent!.address,
         principal: principal.address,
+        executor: principal.address,
         mandate,
         execution: execution(false),
-        tokens: new TokenService(chain.publicClient, deployment.tokens),
+        tokens: new TokenService(chain.publicClient, { kUSDC: token }),
         bus,
       },
       'rate-limit',
     );
-    const run = { principal: principal.address, runId: 'rate-limit' };
+    const run = { principal: principal.address, executor: principal.address, runId: 'rate-limit' };
     const executor = execution(false);
-    const drain = prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('100', 6) });
+    const drain = prepareTransfer({ token: usdc(), to: TREASURY, amount: parseUnits('100', 18) });
     expect(await executor.execute(drain, run)).toMatchObject({ status: 'executed' });
 
     const readMandate = tools.find((tool) => tool.name === 'get_mandate');
@@ -193,7 +237,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     if (typeof result !== 'string') throw new Error('Expected the mandate tool to return JSON text.');
     const view = JSON.parse(result);
     expect(view.limits[0]).toMatchObject({ capacity: '500', refillAmount: '100', refillPeriod: 3600 });
-    const amount = parseUnits(view.limits[0].available, 6) + parseUnits('50', 6);
+    const amount = parseUnits(view.limits[0].available, 18) + parseUnits('50', 18);
     const call = prepareTransfer({ token: usdc(), to: TREASURY, amount });
     expect(await execution(false).execute(call, run)).toMatchObject({
       status: 'blocked',
@@ -213,9 +257,10 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
         chainId: 31337,
         agent: chain.agent!.address,
         principal: principal.address,
+        executor: principal.address,
         mandate,
         execution: execution(false),
-        tokens: new TokenService(chain.publicClient, deployment.tokens),
+        tokens: new TokenService(chain.publicClient, { kUSDC: token }),
         bus,
       },
       'tool-run',

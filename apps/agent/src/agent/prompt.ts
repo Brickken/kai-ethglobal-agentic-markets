@@ -5,6 +5,7 @@ export interface PromptContext {
   chainId: number;
   agent: Address;
   principal: Address;
+  executor: Address;
   tokens: Record<string, Address>;
   venues: string[];
 }
@@ -33,7 +34,8 @@ How you act:
 Context:
 - Chain: ${context.chainName} (chain id ${context.chainId})
 - Agent address: ${context.agent}
-- Principal account: ${context.principal}
+- Principal (grants the mandate): ${context.principal}
+- Executor account (holds the funds and runs your calls): ${context.executor}
 - Known tokens:
 ${tokens || '- none'}
 - Venues:

@@ -1,0 +1,9 @@
+{
+  "agentExecutor": "0xCF2B669d956f324C109FC5fB46B2217d9EF5226e",
+  "agentMandate": "0x120cAa7409CC9d33E58548FF6C948a139C49A776",
+  "chainId": 11155111,
+  "complianceProvider": "0xcF9cEd4a94A7845fc29C0201A1EDa2B2B10B0225",
+  "deployedAtBlock": 12265718,
+  "deployer": "0xB610470ae0fEa78A1B27cD3F0D4011eb5361fAf1",
+  "standaloneExecutorFactory": "0x02D57F5C5982B14367d3254736206dD63a85bf89"
+}

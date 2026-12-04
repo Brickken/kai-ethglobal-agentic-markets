@@ -5,14 +5,14 @@ import { addressSchema } from './primitives';
 export const deploymentSchema = z.object({
   chainId: z.number().int(),
   deployer: addressSchema,
-  enforcer: addressSchema,
   complianceProvider: addressSchema,
   agentMandate: addressSchema,
   agentExecutor: addressSchema,
-  /** Optional KaiVault contract principal for chains where EIP-7702 is disabled (such as Hedera Testnet). */
-  kaiVault: addressSchema.optional(),
+  /** Deploys one StandaloneExecutor per principal, for chains without EIP-7702 such as Hedera Testnet. */
+  standaloneExecutorFactory: addressSchema,
   deployedAtBlock: z.number().int(),
-  tokens: z.record(z.string(), addressSchema),
+  /** Known tokens by symbol. The deploy script deploys no token, so they are added to the file by hand. */
+  tokens: z.record(z.string(), addressSchema).default({}),
 });
 
 export type Deployment = z.infer<typeof deploymentSchema>;

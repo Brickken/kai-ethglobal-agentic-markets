@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ContractFunctionRevertedError, encodeErrorResult, getAddress, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { kaiVaultAbi } from '@kai/shared';
+import { agentMandateAbi, standaloneExecutorAbi } from '@kai/shared';
 import type { PreparedCall } from '../src/actions/types.ts';
 import type { ChainContext } from '../src/chain/clients.ts';
 import { ExecutionService } from '../src/chain/execution.ts';
@@ -10,15 +10,16 @@ import { EventBus } from '../src/events/bus.ts';
 import { createLogger } from '../src/logger.ts';
 
 const AGENT = privateKeyToAccount('0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a');
-const VAULT = getAddress('0x1111111111111111111111111111111111111111');
+const PRINCIPAL = getAddress('0x1111111111111111111111111111111111111111');
+const EXECUTOR = getAddress('0x3333333333333333333333333333333333333333');
 const TARGET = getAddress('0x2222222222222222222222222222222222222222');
 const TX_HASH = `0x${'ab'.repeat(32)}` as Hex;
 
 const baseCall: PreparedCall = {
   target: TARGET,
-  data: '0x219f5d17000000000000000000000000000000000000000000000000000000000000015a',
+  data: '0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead0000000000000000000000000000000000000000000000000000000000000064',
   flows: [],
-  description: 'increaseLiquidity on SaucerSwap V2',
+  description: 'transfer 100 to the treasury',
 };
 
 function makeHarness(options?: {
@@ -48,77 +49,56 @@ function makeHarness(options?: {
     logger: createLogger('silent'),
     enforcementDemo: options?.enforcementDemo ?? false,
   });
-  return { service, bus, simulateContract, writeContract, waitForTransactionReceipt, canExecute };
+  return { service, bus, simulateContract, writeContract, canExecute };
 }
 
 describe('ExecutionService', () => {
-  it('calls execute for zero-value calls', async () => {
-    const { service, simulateContract, writeContract } = makeHarness();
-    const result = await service.execute(baseCall, { principal: VAULT, runId: 'r1' });
+  it("checks the principal's mandate and calls execute on the executor", async () => {
+    const { service, simulateContract, writeContract, canExecute } = makeHarness();
+    const result = await service.execute(baseCall, { principal: PRINCIPAL, executor: EXECUTOR, runId: 'r1' });
     expect(result).toMatchObject({ status: 'executed', hash: TX_HASH, blockNumber: '42' });
+    expect(canExecute).toHaveBeenCalledWith(expect.objectContaining({ principal: PRINCIPAL, target: TARGET }));
     expect(simulateContract).toHaveBeenCalledWith(
-      expect.objectContaining({ address: VAULT, functionName: 'execute', args: [TARGET, baseCall.data] }),
+      expect.objectContaining({ address: EXECUTOR, functionName: 'execute', args: [TARGET, baseCall.data] }),
     );
     expect(writeContract).toHaveBeenCalledWith(
-      expect.objectContaining({ address: VAULT, functionName: 'execute', args: [TARGET, baseCall.data] }),
+      expect.objectContaining({ address: EXECUTOR, functionName: 'execute', args: [TARGET, baseCall.data] }),
     );
   });
 
-  it('routes non-zero native value calls through KaiVault.executePayable', async () => {
-    const { service, simulateContract, writeContract } = makeHarness();
-    const payableCall: PreparedCall = { ...baseCall, value: 100_000_000n };
-    const result = await service.execute(payableCall, { principal: VAULT, runId: 'r2' });
-    expect(result).toMatchObject({ status: 'executed', hash: TX_HASH });
-    expect(simulateContract).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: VAULT,
-        functionName: 'executePayable',
-        args: [TARGET, baseCall.data, 100_000_000n],
-      }),
-    );
-    expect(writeContract).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: VAULT,
-        functionName: 'executePayable',
-        args: [TARGET, baseCall.data, 100_000_000n],
-      }),
-    );
-  });
-
-  it('decodes FeeOverCap simulation reverts as blocked events', async () => {
-    const raw = encodeErrorResult({ abi: kaiVaultAbi, errorName: 'FeeOverCap', args: [200n, 100n] });
+  it('decodes a CannotExecute simulation revert as a blocked event', async () => {
+    const raw = encodeErrorResult({
+      abi: standaloneExecutorAbi,
+      errorName: 'CannotExecute',
+      args: [AGENT.address, TARGET, '0xa9059cbb', 8],
+    });
     const { service, bus } = makeHarness({
       simulateImpl: async () => {
-        throw new ContractFunctionRevertedError({ abi: kaiVaultAbi, data: raw, functionName: 'executePayable' });
+        throw new ContractFunctionRevertedError({ abi: standaloneExecutorAbi, data: raw, functionName: 'execute' });
       },
     });
-    const result = await service.execute({ ...baseCall, value: 200n }, { principal: VAULT, runId: 'r3' });
-    expect(result).toEqual({ status: 'blocked', stage: 'simulation', reason: 'FEE_OVER_CAP', hash: undefined });
-    expect(bus.history({ runId: 'r3' }).at(-1)).toMatchObject({
+    const result = await service.execute(baseCall, { principal: PRINCIPAL, executor: EXECUTOR, runId: 'r2' });
+    expect(result).toEqual({ status: 'blocked', stage: 'simulation', reason: 'CONSTRAINT_FAILED', hash: undefined });
+    expect(bus.history({ runId: 'r2' }).at(-1)).toMatchObject({
       kind: 'tx_blocked',
       stage: 'simulation',
-      reason: 'FEE_OVER_CAP',
+      reason: 'CONSTRAINT_FAILED',
     });
   });
 
-  it('replays executePayable on the parent block to explain on-chain reverts', async () => {
-    const raw = encodeErrorResult({ abi: kaiVaultAbi, errorName: 'FeeOverBudget', args: [300n, 250n] });
+  it('replays execute on the parent block to explain on-chain reverts', async () => {
+    const raw = encodeErrorResult({ abi: agentMandateAbi, errorName: 'MandateBlocked', args: [10] });
     const { service, simulateContract } = makeHarness({
       enforcementDemo: true,
       receiptStatus: 'reverted',
       simulateImpl: async () => {
-        throw new ContractFunctionRevertedError({ abi: kaiVaultAbi, data: raw, functionName: 'executePayable' });
+        throw new ContractFunctionRevertedError({ abi: agentMandateAbi, data: raw, functionName: 'recordExecution' });
       },
     });
-    const result = await service.execute({ ...baseCall, value: 300n }, { principal: VAULT, runId: 'r4' });
-    expect(result).toEqual({ status: 'blocked', stage: 'onchain', reason: 'FEE_OVER_BUDGET', hash: TX_HASH });
+    const result = await service.execute(baseCall, { principal: PRINCIPAL, executor: EXECUTOR, runId: 'r3' });
+    expect(result).toEqual({ status: 'blocked', stage: 'onchain', reason: 'OVER_TX_CAP', hash: TX_HASH });
     expect(simulateContract).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: VAULT,
-        functionName: 'executePayable',
-        args: [TARGET, baseCall.data, 300n],
-        blockNumber: 41n,
-      }),
+      expect.objectContaining({ address: EXECUTOR, functionName: 'execute', blockNumber: 41n }),
     );
   });
 });

@@ -23,11 +23,18 @@ export function getKaiChain(chainId: number): Chain {
 }
 
 /**
- * Whether the chain supports EIP-7702 delegated EOAs as RAMS principals.
- * Hedera Testnet currently disables EIP-7702 / type-4 transactions and uses KaiVault instead.
+ * Whether each chain accepts EIP-7702 delegations. With it, the principal's EOA delegates to the AgentExecutor. Without
+ * it, the StandaloneExecutorFactory creates the principal's StandaloneExecutor. Hedera Testnet rejects type-4
+ * transactions until HIP-1340 is enabled.
  */
+export const eip7702Support: Record<KaiChainId, boolean> = {
+  [sepolia.id]: true,
+  [hederaTestnet.id]: false,
+  [foundry.id]: true,
+};
+
 export function supportsEip7702(chainId: number): boolean {
-  return chainId !== hederaTestnet.id;
+  return isKaiChainId(chainId) && eip7702Support[chainId];
 }
 
 /** Block explorer link for a transaction, or undefined for chains without an explorer (anvil). */

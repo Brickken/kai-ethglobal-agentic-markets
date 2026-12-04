@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encodeErrorResult, getAddress, slice, type Hex } from 'viem';
-import { agentExecutorAbi, agentMandateAbi, kaiVaultAbi } from '@kai/shared';
+import { agentExecutorAbi, agentMandateAbi } from '@kai/shared';
 import { erc20Words, prepareApprove, prepareTransfer } from '../src/actions/erc20.ts';
 import { exactInputSingleWords, prepareExactInputSingle } from '../src/actions/uniswapV3.ts';
 import { decodeRevertData } from '../src/chain/revert.ts';
@@ -56,16 +56,5 @@ describe('decodeRevertData', () => {
     expect(decodeRevertData(cannotExecute)).toBe('CONSTRAINT_FAILED');
     expect(decodeRevertData(blocked)).toBe('OVER_TX_CAP');
     expect(decodeRevertData('0xdeadbeef')).toBe('UNKNOWN_REVERT');
-  });
-
-  it('decodes KaiVault fee and owner revert errors', () => {
-    const overCap = encodeErrorResult({ abi: kaiVaultAbi, errorName: 'FeeOverCap', args: [200n, 100n] });
-    const overBudget = encodeErrorResult({ abi: kaiVaultAbi, errorName: 'FeeOverBudget', args: [300n, 250n] });
-    const notOwner = encodeErrorResult({ abi: kaiVaultAbi, errorName: 'NotOwner' });
-    const ownerCallFailed = encodeErrorResult({ abi: kaiVaultAbi, errorName: 'OwnerCallFailed', args: ['0x1234'] });
-    expect(decodeRevertData(overCap)).toBe('FEE_OVER_CAP');
-    expect(decodeRevertData(overBudget)).toBe('FEE_OVER_BUDGET');
-    expect(decodeRevertData(notOwner)).toBe('NOT_OWNER');
-    expect(decodeRevertData(ownerCallFailed)).toBe('OWNER_CALL_FAILED');
   });
 });

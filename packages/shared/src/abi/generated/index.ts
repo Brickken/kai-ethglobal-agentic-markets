@@ -2,4 +2,5 @@
 export { agentMandateAbi } from './agentMandateAbi';
 export { agentExecutorAbi } from './agentExecutorAbi';
 export { complianceProviderAbi } from './complianceProviderAbi';
-export { kaiTokenAbi } from './kaiTokenAbi';
+export { standaloneExecutorAbi } from './standaloneExecutorAbi';
+export { standaloneExecutorFactoryAbi } from './standaloneExecutorFactoryAbi';
