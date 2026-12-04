@@ -38,6 +38,8 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 | 2026-12-04 | Kai mandate builder | Codex added contract ABI inspection, ERC-20 transfer constraints and caps, principal-wallet grant review, and encoding regression tests. | Pending team review |
 
+| 2026-12-04 | Kai skill templates | Codex connected a Treasury Transfer goal template to the deployment’s configured mandate and skill, and tested validation for the template. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

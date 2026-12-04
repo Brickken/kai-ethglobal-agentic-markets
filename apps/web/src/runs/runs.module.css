@@ -13,7 +13,9 @@
   font-weight: 700;
 }
 
-.form textarea {
+.form textarea,
+.form select,
+.form input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
