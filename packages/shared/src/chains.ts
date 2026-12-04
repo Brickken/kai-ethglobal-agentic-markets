@@ -40,5 +40,35 @@ export function supportsEip7702(chainId: number): boolean {
 /** Block explorer link for a transaction, or undefined for chains without an explorer (anvil). */
 export function txExplorerUrl(chainId: number, hash: string): string | undefined {
   const explorer = isKaiChainId(chainId) ? kaiChains[chainId].blockExplorers?.default.url : undefined;
-  return explorer ? `${explorer}/tx/${hash}` : undefined;
+  if (!explorer) {
+    return undefined;
+  }
+  const segment = chainId === hederaTestnet.id ? 'transaction' : 'tx';
+  return `${explorer}/${segment}/${hash}`;
+}
+
+/** Public Hedera Mirror Node REST base URL for Hedera chains, or undefined for non-Hedera chains. */
+export function hederaMirrorNodeUrl(chainId: number): string | undefined {
+  if (chainId === hederaTestnet.id) {
+    return 'https://testnet.mirrornode.hedera.com';
+  }
+  return undefined;
+}
+
+/** Public HashScan link for an HCS topic, or undefined on non-Hedera chains. */
+export function hcsTopicExplorerUrl(chainId: number, topicId: string): string | undefined {
+  if (chainId !== hederaTestnet.id) {
+    return undefined;
+  }
+  return `${kaiChains[hederaTestnet.id].blockExplorers.default.url}/topic/${topicId}`;
+}
+
+/** Public Mirror Node REST link for a specific HCS topic message by sequence number. */
+export function hcsMessageMirrorUrl(
+  chainId: number,
+  topicId: string,
+  sequenceNumber: string | number,
+): string | undefined {
+  const base = hederaMirrorNodeUrl(chainId);
+  return base ? `${base}/api/v1/topics/${topicId}/messages/${sequenceNumber}` : undefined;
 }
