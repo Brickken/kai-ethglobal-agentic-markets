@@ -1,3 +1,4 @@
+import { TransferReplayError } from '@kai/sim';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, type AppDeps, type AppStatus } from '../src/api/server.ts';
 import { RunManager, type GoalRunner } from '../src/agent/runs.ts';
@@ -20,7 +21,7 @@ const status: AppStatus = {
   disabledReason: undefined,
 };
 
-function setup(runner: GoalRunner, replayTransfers?: AppDeps['replayTransfers']) {
+function setup(runner: GoalRunner, replayTransfers?: AppDeps['replayTransfers'], logger?: Logger) {
   const bus = new EventBus();
   const runs = new RunManager({
     runner,
@@ -37,6 +38,7 @@ function setup(runner: GoalRunner, replayTransfers?: AppDeps['replayTransfers'])
     runApiToken,
     replayTransfers,
     heartbeatMs: 50,
+    ...(logger ? { logger } : {}),
   });
   return { app, bus, runs };
 }
@@ -132,6 +134,30 @@ describe('agent API', () => {
     expect(await response.json()).toMatchObject({ source: 'sim', goal, fork: null });
     expect(runs.list()).toEqual([]);
     expect(bus.history()).toEqual([]);
+  });
+
+  it('logs the preview failure phase without exposing the cause and releases the preview slot', async () => {
+    const recipient = '0x0000000000000000000000000000000000000020';
+    const preview = {
+      goal: 'Pay the treasury.',
+      allowedRecipient: recipient,
+      initialBalance: '100',
+      limits: { validForSeconds: 100, maxPerTransaction: '25', maxCumulative: '50', bucket: null },
+      steps: [{ afterSeconds: 1, recipient, amount: '20' }],
+    };
+    const warn = vi.fn();
+    const logger = { warn } as unknown as Logger;
+    const replay = vi
+      .fn<NonNullable<AppDeps['replayTransfers']>>()
+      .mockRejectedValueOnce(new TransferReplayError('fork', new Error('test-provider-secret')))
+      .mockResolvedValueOnce({ source: 'sim', goal: preview.goal, fork: null, steps: [] });
+    const { app } = setup({ run: async () => 'ok' }, replay, logger);
+    const request = { ...post(preview.goal), body: JSON.stringify(preview) };
+    const failed = await app.request('/simulations/transfers', request);
+    expect(failed.status).toBe(503);
+    expect(await failed.json()).toEqual({ error: 'The transfer simulator could not complete the preview.' });
+    expect(warn.mock.calls).toEqual([[{ phase: 'fork' }, 'transfer preview failed']]);
+    expect((await app.request('/simulations/transfers', request)).status).toBe(200);
   });
 
   it('starts a run, rejects a second one while busy, and records the lifecycle events', async () => {

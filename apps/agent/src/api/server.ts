@@ -6,7 +6,7 @@ import { streamSSE } from 'hono/streaming';
 import { getAddress, isAddress, type Address } from 'viem';
 import { z } from 'zod';
 import type { KaiEvent } from '@kai/shared';
-import { transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
+import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
 import { RunBusyError, type RunManager } from '../agent/runs.ts';
 import type { MandateService } from '../chain/mandate.ts';
 import type { EventBus } from '../events/bus.ts';
@@ -182,7 +182,10 @@ export function createApp(deps: AppDeps): Hono {
     previewInProgress = true;
     try {
       return json(await deps.replayTransfers(request.data));
-    } catch {
+    } catch (error) {
+      // Forge and RPC errors can contain credentials and request data. Log only the failure phase.
+      const phase = error instanceof TransferReplayError ? error.phase : 'unexpected';
+      deps.logger?.warn({ phase }, 'transfer preview failed');
       return json({ error: 'The transfer simulator could not complete the preview.' }, 503);
     } finally {
       previewInProgress = false;

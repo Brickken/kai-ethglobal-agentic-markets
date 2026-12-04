@@ -29,6 +29,15 @@ export interface ReplayOptions {
   ethereumRpcUrl?: string;
 }
 
+export class TransferReplayError extends Error {
+  constructor(
+    readonly phase: 'fork' | 'forge',
+    cause?: unknown,
+  ) {
+    super(`Transfer preview failed during ${phase}.`, { cause });
+  }
+}
+
 async function ethereumFork(url: string) {
   const client = createPublicClient({ transport: http(url, { retryCount: 0, timeout: 5000 }) });
   const chainId = await client.getChainId();
@@ -39,7 +48,11 @@ async function ethereumFork(url: string) {
 }
 
 export async function replayTransfers(preview: TransferPreview, options: ReplayOptions) {
-  const fork = options.ethereumRpcUrl ? await ethereumFork(options.ethereumRpcUrl) : undefined;
+  const fork = options.ethereumRpcUrl
+    ? await ethereumFork(options.ethereumRpcUrl).catch((cause: unknown) => {
+        throw new TransferReplayError('fork', cause);
+      })
+    : undefined;
   const { limits } = preview;
   const data = encodeAbiParameters(inputAbi, [
     {
@@ -80,7 +93,9 @@ export async function replayTransfers(preview: TransferPreview, options: ReplayO
       timeout: 45_000,
       maxBuffer: 1024 * 1024,
     },
-  );
+  ).catch((cause: unknown) => {
+    throw new TransferReplayError('forge', cause);
+  });
   const { returns } = forgeResult.parse(JSON.parse(stdout));
   const [results] = decodeAbiParameters(resultAbi, returns['0'].value as Hex);
   if (results.length !== preview.steps.length) throw new Error('Forge returned an incomplete transfer timeline.');
