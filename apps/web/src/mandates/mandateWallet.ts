@@ -6,6 +6,7 @@ import {
   defineChain,
   erc20Abi,
   isAddressEqual,
+  TransactionReceiptNotFoundError,
   zeroAddress,
   zeroHash,
   type Address,
@@ -45,6 +46,18 @@ export async function inspectTarget(chainId: number, input: string) {
   const bytecode = await publicClient.getCode({ address: target });
   if (!bytecode || bytecode === '0x') throw new Error('No contract is deployed at this address on the selected chain.');
   return target;
+}
+
+export async function readMandateReceipt(chainId: number, hash: Hash) {
+  const { publicClient } = walletClients(chainId);
+  if ((await publicClient.getChainId()) !== chainId) throw new Error(`Switch the wallet to chain ${chainId}.`);
+
+  try {
+    return await publicClient.getTransactionReceipt({ hash });
+  } catch (failure) {
+    if (failure instanceof TransactionReceiptNotFoundError) return undefined;
+    throw failure;
+  }
 }
 
 export async function grantTransferMandate(

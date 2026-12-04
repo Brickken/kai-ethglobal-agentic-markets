@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { intervalTriggerSchema, scheduleDescription } from '@/schedule/intervalSchedule';
+import { formatNextRunAt, intervalTriggerSchema, scheduleDescription } from '@/schedule/intervalSchedule';
 import { runSchema } from '@/runs/contracts';
 
 describe('interval trigger status', () => {
@@ -12,6 +12,13 @@ describe('interval trigger status', () => {
     expect(scheduleDescription(intervalTriggerSchema.parse({ status: 'enabled', intervalMs: 2000 }))).toContain(
       'every 2 seconds',
     );
+  });
+
+  it('formats whole hours and displays the next run in UTC', () => {
+    expect(scheduleDescription(intervalTriggerSchema.parse({ status: 'enabled', intervalMs: 3_600_000 }))).toContain(
+      'every 1 hour',
+    );
+    expect(formatNextRunAt('2026-12-04T15:00:00Z')).toBe('4 Dec 2026, 15:00 UTC');
   });
 
   it('preserves reported run origin and leaves older responses without a label', () => {

@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import dashboard from '@/dashboard/dashboard.module.css';
 import { Details, type IDetail } from '@/dashboard/DashboardPanels';
 import { useRuns } from '@/runs/RunWorkspace';
 import styles from '@/runs/runs.module.css';
-import { auditEvents, evidenceIsCorrelated, evidenceSchema, type RunEvidence } from './evidence';
+import { auditEvents, hasCorrelatedDemoEvidence, evidenceSchema, type RunEvidence } from './evidence';
 
 function httpsLink(value?: string) {
   return value?.startsWith('https://') ? value : undefined;
@@ -30,9 +31,12 @@ export function RunAudit({ chainId }: { chainId: number }) {
   const revision = selectedEvents.findLast((event) =>
     ['tx_confirmed', 'tx_blocked', 'audit_published', 'audit_failed'].includes(event.kind),
   )?.id;
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
     runId: string;
     revision?: string;
+    attempt: number;
+    retryable?: boolean;
     evidence?: RunEvidence;
     message?: string;
   }>();
@@ -49,24 +53,29 @@ export function RunAudit({ chainId }: { chainId: number }) {
         });
         if (response.status === 404) {
           if (!controller.signal.aborted)
-            setResult({ runId, revision, message: 'Evidence reports are unavailable from this deployment.' });
+            setResult({ runId, revision, attempt, message: 'Evidence reports are unavailable from this deployment.' });
           return;
         }
         if (!response.ok) throw new Error('Evidence unavailable');
         const evidence = evidenceSchema.parse(await response.json());
-        if (!controller.signal.aborted) setResult({ runId, revision, evidence });
+        if (!controller.signal.aborted) setResult({ runId, revision, attempt, evidence });
       } catch {
-        if (!controller.signal.aborted) setResult({ runId, revision, message: 'Could not load this run’s evidence.' });
+        if (!controller.signal.aborted)
+          setResult({ runId, revision, attempt, retryable: true, message: 'Could not load this run’s evidence.' });
       }
     }
     void read();
     return () => controller.abort();
-  }, [runId, revision]);
+  }, [runId, revision, attempt]);
 
   if (!runId) return <p>Select a run to view its audit records.</p>;
-  const current = result?.runId === runId && result.revision === revision ? result : undefined;
+  const matchesRevision = result?.runId === runId && result.revision === revision;
+  const current = matchesRevision && result.attempt === attempt ? result : undefined;
   const report = current?.evidence;
-  const correlated = report?.runId === runId && evidenceIsCorrelated(report, selectedEvents, chainId);
+  const blockedByCap = selectedEvents.some((event) => event.kind === 'tx_blocked' && event.reason === 'OVER_TX_CAP');
+  const hasDemoOutcomes = Boolean(report?.authorized && report.rejected);
+  const showDemoEvidence = blockedByCap || hasDemoOutcomes;
+  const correlated = report?.runId === runId && hasCorrelatedDemoEvidence(report, selectedEvents, chainId);
   const ready = correlated && report.readyForSubmission;
   return (
     <div className={styles.selected}>
@@ -96,10 +105,15 @@ export function RunAudit({ chainId }: { chainId: number }) {
         <p>No HCS messages recorded for this run.</p>
       )}
       {current?.message && <p role="status">{current.message}</p>}
+      {current?.retryable && (
+        <button type="button" className={dashboard.button} onClick={() => setAttempt((value) => value + 1)}>
+          Retry evidence
+        </button>
+      )}
       {revision && !current && <p role="status">Loading run evidence…</p>}
-      {report && (
+      {showDemoEvidence && report && (
         <>
-          <p role="status">{ready ? 'Evidence ready for review' : 'Evidence incomplete'}</p>
+          <p role="status">{ready ? 'Demo evidence ready for review' : 'Demo evidence incomplete'}</p>
           {correlated && (
             <Details
               rows={[

@@ -2,7 +2,7 @@ import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
-import { scheduleDescription } from '@/schedule/intervalSchedule';
+import { ScheduleDetails } from '@/schedule/ScheduleDetails';
 import { RunAudit } from '@/audit/RunAudit';
 import { MandateBuilder } from '@/mandates/MandateBuilder';
 import { treasuryTransferContext } from '@/skills/treasuryTransfer';
@@ -97,10 +97,13 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
     );
   }
 
+  const fallbackClock = new AbortController();
+  const fallbackTimestamp = readChainTimestamp(health.data.chainId, fallbackClock.signal);
   const mandate = await loadMandate(health.data);
-  const chainTimestamp = mandate?.ok
-    ? (mandate.data.chainTimestamp ?? (await readChainTimestamp(health.data.chainId)))
-    : undefined;
+  const reportedTimestamp = mandate?.ok ? mandate.data.chainTimestamp : undefined;
+  const needsFallback = mandate?.ok && reportedTimestamp === undefined;
+  if (!needsFallback) fallbackClock.abort();
+  const chainTimestamp = needsFallback ? await fallbackTimestamp : reportedTimestamp;
   const audit = health.data.hcs;
   const mandateRows = mandate?.ok ? describeMandate(mandate.data, chainTimestamp) : undefined;
   const targetLimit =
@@ -161,17 +164,7 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
         overview={<NetworkDetails health={health.data} />}
-        schedule={
-          <>
-            <p>{scheduleDescription(health.data.intervalTrigger)}</p>
-            {health.data.intervalTrigger?.status === 'enabled' && health.data.intervalTrigger.nextRunAt && (
-              <p>
-                Next scheduled run{' '}
-                <time dateTime={health.data.intervalTrigger.nextRunAt}>{health.data.intervalTrigger.nextRunAt}</time>
-              </p>
-            )}
-          </>
-        }
+        schedule={<ScheduleDetails trigger={health.data.intervalTrigger} />}
         mandate={mandatePanel}
         consoleSnapshot={{
           status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',

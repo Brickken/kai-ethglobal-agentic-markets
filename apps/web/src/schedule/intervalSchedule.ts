@@ -14,8 +14,34 @@ export const intervalTriggerSchema = z
 
 export const runSourceSchema = z.enum(['manual', 'interval']).optional().catch(undefined);
 
-export function scheduleDescription(trigger: z.infer<typeof intervalTriggerSchema>) {
+export type IntervalTrigger = z.infer<typeof intervalTriggerSchema>;
+
+const hour = 3_600_000;
+const minute = 60_000;
+const nextRunFormatter = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
+});
+
+function formatInterval(intervalMs: number) {
+  if (intervalMs % hour === 0) return formatUnit(intervalMs / hour, 'hour');
+  if (intervalMs % minute === 0) return formatUnit(intervalMs / minute, 'minute');
+  return formatUnit(intervalMs / 1000, 'second');
+}
+
+function formatUnit(value: number, unit: 'hour' | 'minute' | 'second') {
+  return new Intl.NumberFormat('en', { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: 3 }).format(
+    value,
+  );
+}
+
+export function formatNextRunAt(timestamp: string) {
+  return `${nextRunFormatter.format(new Date(timestamp))} UTC`;
+}
+
+export function scheduleDescription(trigger: IntervalTrigger) {
   if (!trigger) return 'Schedule status unavailable. Scheduled runs still appear in the live history.';
   if (trigger.status === 'disabled') return 'The interval trigger is disabled.';
-  return `The interval trigger is enabled · every ${trigger.intervalMs / 1000} seconds.`;
+  return `The interval trigger is enabled · every ${formatInterval(trigger.intervalMs)}.`;
 }
