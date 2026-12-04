@@ -55,7 +55,8 @@ export const renderHourglass = ({ top, frame, flowing }: IHourglassOptions): str
   BOTTOM_ROWS.forEach((width, index) => {
     const filled = bottomFill[index] ?? 0;
     let row = centered(width, filled, BOTTOM_SAND);
-    if (index === fallRow && filled === 0 && width >= 1) {
+    const sandCanFall = index === fallRow && filled === 0;
+    if (sandCanFall && width >= 1) {
       const mid = Math.floor(width / 2);
       row = row.slice(0, mid) + '·' + row.slice(mid + 1);
     }

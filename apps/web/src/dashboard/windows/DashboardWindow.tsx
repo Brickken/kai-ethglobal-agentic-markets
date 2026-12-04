@@ -38,7 +38,8 @@ export function DashboardWindow({ id, title, state, position, onMove, onFocus, o
         return;
       }
       const element = body.current;
-      if (!element || state.collapsed || state.closed || prefersReducedMotion()) return;
+      if (state.collapsed || state.closed) return;
+      if (!element || prefersReducedMotion()) return;
       gsap.fromTo(
         element,
         { opacity: 0, y: -4 },
@@ -49,7 +50,9 @@ export function DashboardWindow({ id, title, state, position, onMove, onFocus, o
   );
 
   function startDrag(event: PointerEvent<HTMLElement>) {
-    if (!position || event.button !== 0 || !event.isPrimary || (event.target as HTMLElement).closest('button')) return;
+    const primaryButton = event.isPrimary && event.button === 0;
+    if (!position || !primaryButton) return;
+    if ((event.target as HTMLElement).closest('button')) return;
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
