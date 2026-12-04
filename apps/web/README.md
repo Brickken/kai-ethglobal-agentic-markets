@@ -22,6 +22,14 @@ that agent. Both values are read on the Next.js server. The first two authentica
 and `GET /api/kai/mandate`. On the Treasury Transfer backend, the mandate target defaults to the configured demo token.
 To read a specific contract, pass its EVM address as `?target=`.
 
+Deploy Next.js within the same trust boundary as the private agent API. The current agent exposes a single bearer token
+that also authorizes run submission. Limit access to the Next.js server environment accordingly. Better Auth encrypts
+and authenticates the GitHub account cookie using keys derived from `BETTER_AUTH_SECRET`.
+
+Set `KAI_CHAIN_RPC_URL` to the same chain RPC used by the agent to evaluate mandate expiry. For a default local Anvil
+instance, use `http://127.0.0.1:8545`. The dashboard verifies the chain ID and compares the deadline with the latest
+block timestamp. When that timestamp is unavailable, the dashboard shows the expiry as unverified.
+
 Anvil runs alongside the agent. Prepare the deployment and mandate using the root README, then sign in to confirm that
 the dashboard reports Anvil (`31337`) and the expected mandate. Run submission and the live event stream are a separate
 integration step.

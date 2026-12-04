@@ -3,7 +3,7 @@ import { auth } from '@/server/operator';
 import { dashboardJson } from '@/server/operatorRoute';
 
 const handler = auth ? toNextJsHandler(auth) : null;
-const getPaths = new Set(['/api/auth/callback/github', '/api/auth/get-session']);
+const getPaths = new Set(['/api/auth/callback/github', '/api/auth/get-session', '/api/auth/error']);
 const postPaths = new Set(['/api/auth/sign-in/social', '/api/auth/sign-out']);
 
 export function GET(request: Request) {

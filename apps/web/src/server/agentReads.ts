@@ -1,8 +1,7 @@
 import 'server-only';
 
+import { addressSchema, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { z } from 'zod';
-
-export const addressSchema = z.string().regex(/^0x[0-9a-f]{40}$/i);
 
 const healthSchema = z.object({
   chainId: z.number().int().positive(),
@@ -25,6 +24,7 @@ const mandateSchema = z.object({
   revoked: z.boolean(),
   agentFrozen: z.boolean(),
   principalFrozen: z.boolean(),
+  validUntil: z.number().int().min(0).max(NO_MANDATE_EXPIRY).optional(),
   executor: addressSchema.optional(),
   treasury: addressSchema.optional(),
   token: z

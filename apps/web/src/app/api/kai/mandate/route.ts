@@ -1,4 +1,5 @@
-import { addressSchema, readAgentMandate } from '@/server/agentReads';
+import { addressSchema } from '@kai/shared';
+import { readAgentMandate } from '@/server/agentReads';
 import { withOperator } from '@/server/operatorRoute';
 
 export function GET(request: Request) {

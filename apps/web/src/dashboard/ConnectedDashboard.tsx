@@ -1,5 +1,7 @@
-import { isKaiChainId, kaiChains } from '@kai/shared';
+import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
+import { readChainTimestamp } from '@/server/chainClock';
+import { mandateStatus } from './mandateStatus';
 import { DashboardPanels, Details, type IDetail } from './DashboardPanels';
 
 function displayNetwork(chainId: number) {
@@ -29,13 +31,20 @@ function amount(value: string | null | undefined, symbol?: string) {
   return symbol ? `${value} ${symbol}` : value;
 }
 
-function describeMandate(mandate: AgentMandate): IDetail[] {
+function describeMandate(mandate: AgentMandate, chainTimestamp: number | undefined): IDetail[] {
   if (!mandate.exists) return [{ label: 'Status', value: 'No mandate granted' }];
-  const status = mandate.revoked ? 'Revoked' : mandate.agentFrozen || mandate.principalFrozen ? 'Frozen' : 'Recorded';
   const rows: IDetail[] = [
-    { label: 'Status', value: status },
+    { label: 'Status', value: mandateStatus(mandate, chainTimestamp) },
     { label: 'Contract', value: mandate.target },
   ];
+  if (mandate.validUntil === NO_MANDATE_EXPIRY) rows.push({ label: 'Expiry', value: 'No expiry' });
+  if (mandate.validUntil !== undefined && mandate.validUntil !== NO_MANDATE_EXPIRY) {
+    const expiry = new Date(mandate.validUntil * 1000);
+    rows.push({
+      label: 'Expiry',
+      value: Number.isFinite(expiry.getTime()) ? expiry.toISOString() : `${mandate.validUntil} (Unix seconds)`,
+    });
+  }
   if (mandate.treasury) rows.push({ label: 'Allowed treasury', value: mandate.treasury });
   if (mandate.token) {
     const { executorBalanceFormatted, treasuryBalanceFormatted, symbol } = mandate.token;
@@ -66,6 +75,7 @@ async function loadMandate(health: AgentHealth) {
   return target ? readAgentMandate(target) : null;
 }
 
+// Only render from the dashboard page after getOperatorAccess has authorized the operator.
 export async function ConnectedDashboard() {
   const health = await readAgentHealth();
   if (!health.ok) {
@@ -78,9 +88,12 @@ export async function ConnectedDashboard() {
     );
   }
 
-  const mandate = await loadMandate(health.data);
+  const [mandate, chainTimestamp] = await Promise.all([
+    loadMandate(health.data),
+    readChainTimestamp(health.data.chainId),
+  ]);
   const audit = health.data.hcs;
-  const mandateRows = mandate?.ok ? describeMandate(mandate.data) : undefined;
+  const mandateRows = mandate?.ok ? describeMandate(mandate.data, chainTimestamp) : undefined;
   const targetLimit =
     mandate?.ok && mandate.data.exists
       ? mandate.data.limits.find(

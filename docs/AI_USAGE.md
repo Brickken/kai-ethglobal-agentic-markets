@@ -31,6 +31,8 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 | 2026-12-04 | Kai dashboard UI | Codex adapted the theme definitions, theme switcher, parallax backdrop, scene styles, and hourglass art from the pre-existing internal `timeline-sim-next` prototype. The Kai dashboard shell and read-only console were added in this repository. | Pending team review |
 
+| 2026-12-04 | Kai dashboard scaffold and proxy | Codex scaffolded the Next.js app, integrated Better Auth and server-side agent reads, and added the import, auth-boundary, and expiry review fixes and tests. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).
