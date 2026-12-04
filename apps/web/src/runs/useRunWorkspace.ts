@@ -122,7 +122,8 @@ export function useRunWorkspace(chainId: number, initialRunId: string | undefine
   }
 
   async function start(goal: string) {
-    if (!ready || activeRun || unresolvedHash || submitting.current) return;
+    if (!ready || submitting.current) return;
+    if (activeRun || unresolvedHash) return;
     submitting.current = true;
     setSending(true);
     setSubmissionError(undefined);
