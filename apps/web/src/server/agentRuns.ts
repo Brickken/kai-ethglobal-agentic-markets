@@ -102,9 +102,13 @@ function eventQuery(request: Request, streaming: boolean) {
   for (const [key, value] of query) {
     const parser = key === 'runId' ? runIdSchema : eventCursorSchema;
     if (allowed.has(key) || !parser.safeParse(value).success) return null;
-    if (key === 'runId' || key === 'afterId') allowed.set(key, value);
-    else if (!streaming && key === 'limit' && Number(value) > 0) allowed.set(key, value);
-    else return null;
+    if (key === 'runId' || key === 'afterId') {
+      allowed.set(key, value);
+      continue;
+    }
+    const acceptsLimit = !streaming && key === 'limit';
+    if (!acceptsLimit || Number(value) <= 0) return null;
+    allowed.set(key, value);
   }
   return allowed;
 }
@@ -125,7 +129,8 @@ export async function streamEvents(request: Request) {
   const result = await requestAgent('/events/stream', { query, lastEventId, signal: request.signal });
   if (!result.ok) return agentJson(result);
   const response = result.data;
-  if (!response.ok || !response.body || !response.headers.get('Content-Type')?.startsWith('text/event-stream')) {
+  const isEventStream = response.ok && response.headers.get('Content-Type')?.startsWith('text/event-stream');
+  if (!isEventStream || !response.body) {
     return dashboardJson({ error: 'The agent event stream is unavailable.' }, 502);
   }
   return new Response(response.body, {

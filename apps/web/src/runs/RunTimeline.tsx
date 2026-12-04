@@ -40,7 +40,8 @@ function eventLabel(event: RunEvent) {
 }
 
 function eventTone(event: RunEvent) {
-  if (event.kind === 'tx_blocked' || event.kind === 'run_failed' || event.kind === 'audit_failed') return 'bad';
+  const failed = event.kind === 'run_failed' || event.kind === 'audit_failed';
+  if (event.kind === 'tx_blocked' || failed) return 'bad';
   if (event.kind === 'tx_confirmed') return event.status === 'success' ? 'ok' : 'bad';
   if (event.kind === 'tx_submitted' || event.kind === 'tx_pending') return 'pending';
   return undefined;

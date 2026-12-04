@@ -13,7 +13,8 @@ const functionSchema = z.object({
 export function inspectAbi(source: string) {
   const entries = source.trim() ? z.array(z.unknown()).max(500).parse(JSON.parse(source)) : erc20Abi;
   const functions = entries.flatMap((entry) => {
-    if (!entry || typeof entry !== 'object' || !('type' in entry) || entry.type !== 'function') return [];
+    if (!entry || typeof entry !== 'object') return [];
+    if (!('type' in entry) || entry.type !== 'function') return [];
     const fn = functionSchema.parse(entry);
     return [
       {
@@ -56,7 +57,9 @@ export function transferRules(draft: TransferDraft, target: ReturnType<typeof no
   const maxCumulativeValue = rawAmount(draft.cumulative, decimals);
   if (maxTransactionValue > maxCumulativeValue) throw new Error('The cumulative cap must cover one transfer.');
   const hours = Number(draft.hours);
-  if (!/^\d+$/.test(draft.hours) || !Number.isInteger(hours) || hours < 1 || hours > 168) {
+  const hasWholeHours = /^\d+$/.test(draft.hours) && Number.isInteger(hours);
+  const outsideValidityWindow = hours < 1 || hours > 168;
+  if (!hasWholeHours || outsideValidityWindow) {
     throw new Error('Enter a validity period of 1 to 168 hours.');
   }
   return {

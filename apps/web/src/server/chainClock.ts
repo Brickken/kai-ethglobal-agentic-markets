@@ -30,9 +30,8 @@ export async function readChainTimestamp(expectedChainId: number) {
     ]);
     const parsedChain = chainResult.safeParse(chain);
     const parsedBlock = blockResult.safeParse(block);
-    if (!parsedChain.success || !parsedBlock.success || Number(parsedChain.data.result) !== expectedChainId) {
-      return undefined;
-    }
+    if (!parsedChain.success || !parsedBlock.success) return undefined;
+    if (Number(parsedChain.data.result) !== expectedChainId) return undefined;
     const timestamp = Number(parsedBlock.data.result.timestamp);
     return Number.isSafeInteger(timestamp) ? timestamp : undefined;
   } catch {
