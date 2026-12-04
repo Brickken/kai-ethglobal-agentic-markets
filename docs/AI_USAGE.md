@@ -30,6 +30,8 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 | 2026-12-04 | Interval trigger           | Codex added opt-in interval runs over the existing admission guard and tested contention with Run once, pending receipts, and shutdown.                                                                                                                                                                                                  | Pending team review |
 | 2026-12-04 | Treasury Transfer skill    | Codex added runtime skill configuration and prompt context, reused existing tools with token and recipient checks, and exercised the RAMS transfer path on Anvil.                                                                                                                                                                        | Pending team review |
 
+| 2026-12-04 | Kai dashboard UI | Codex adapted the theme definitions, theme switcher, parallax backdrop, scene styles, and hourglass art from the pre-existing internal `timeline-sim-next` prototype. The Kai dashboard shell and read-only console were added in this repository. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

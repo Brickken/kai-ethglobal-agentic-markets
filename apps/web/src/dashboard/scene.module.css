@@ -1,0 +1,277 @@
+/* Theme palettes and parallax scenery, adapted from timeline-sim-next. */
+.desktop {
+  /* HOLO GRID (default). Colors as RGB triplets so every rule can pick its own alpha: rgb(var(--rgb-x) / a). */
+  --rgb-accent: 111 231 255;
+  --rgb-line: 160 230 255;
+  --rgb-phos: 125 255 155;
+  --rgb-warn: 255 200 90;
+  --rgb-bad: 255 95 114;
+  --rgb-panel-hi: 50 110 140;
+  --rgb-panel: 14 38 56;
+  --rgb-deep: 6 18 30;
+  --rgb-orb1: 40 140 200;
+  --rgb-orb2: 150 80 255;
+  --c-bg: #040a13;
+  --c-cyan: rgb(var(--rgb-accent));
+  --c-cyan-dim: rgb(var(--rgb-accent) / 0.55);
+  --c-green: #7dff9b;
+  --c-green-dim: #3fae5c;
+  --c-amber: rgb(var(--rgb-warn));
+  --c-red: rgb(var(--rgb-bad));
+  --c-text: #d8f6ff;
+  --c-muted: #7aa3b5;
+  --crt-1: #0d1a10;
+  --crt-2: #050a06;
+  --phos-bright: #e6ffe9;
+  --phos-dim: #3e6e4b;
+  --bezel-1: #1b1f24;
+  --bezel-2: #0b0e11;
+  --bezel-edge: #2f3640;
+  --orb-hi: #c9f6ff;
+  --orb-lo: #2b6a85;
+  --title-font: var(--font);
+  --title-style: normal;
+  --title-fill: var(--c-text);
+  /* Scenery for the Neon Coast and Dojo themes. */
+  --sky: linear-gradient(180deg, #0e0418 0%, #2a0838 38%, #7a1a5e 58%, #ff6a4a 70%, #2a0838 71%, #0e0418 100%);
+  --sun-fill: linear-gradient(180deg, #ffe36e 0%, #ff9a3c 45%, #ff3f8e 80%);
+  --sun-glow: 0 0 80px rgb(255 120 80 / 0.55), 0 0 200px rgb(255 60 170 / 0.35);
+  --floor-line: rgb(255 79 216 / 0.55);
+  --palm: #12041c;
+  --wipe: linear-gradient(100deg, transparent 0%, #ff4fd8 30%, #ffb347 50%, #40ffdc 70%, transparent 100%);
+  --glow: rgb(255 79 216 / 0.45);
+  --font: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  position: relative;
+  color: var(--c-text);
+  font-family: var(--font);
+  background: var(--c-bg);
+  transition: background-color 0.6s;
+}
+
+/* NEON COAST: sunset-coast synthwave — hot pink, sunset orange, teal phosphor, deep violet night. */
+.desktop[data-theme='neon'] {
+  --rgb-accent: 255 79 216;
+  --rgb-line: 255 170 140;
+  --rgb-phos: 64 255 220;
+  --rgb-warn: 255 170 60;
+  --rgb-bad: 255 60 100;
+  --rgb-panel-hi: 130 40 140;
+  --rgb-panel: 48 14 70;
+  --rgb-deep: 24 6 36;
+  --rgb-orb1: 255 110 60;
+  --rgb-orb2: 255 50 170;
+  --c-bg: #0e0418;
+  --c-green: #40ffdc;
+  --c-green-dim: #1fa58f;
+  --c-text: #ffe8f6;
+  --c-muted: #c08ab6;
+  --crt-1: #1c0a26;
+  --crt-2: #08030e;
+  --phos-bright: #d9fff7;
+  --phos-dim: #2c7468;
+  --bezel-1: #2a1033;
+  --bezel-2: #12061a;
+  --bezel-edge: #6a2a70;
+  --orb-hi: #ffe0f4;
+  --orb-lo: #b02a8a;
+  --title-font: 'Avenir Next Condensed', 'Futura', 'Arial Black', system-ui, sans-serif;
+  --title-style: italic;
+  --title-fill: linear-gradient(90deg, #ffd166, #ff7a59 40%, #ff4fd8);
+}
+/* Dojo uses the same scene with a black, gold and red palette. */
+.desktop[data-theme='dojo'] {
+  --rgb-accent: 255 222 0;
+  --rgb-line: 255 236 120;
+  --rgb-phos: 255 230 90;
+  --rgb-warn: 255 140 30;
+  --rgb-bad: 235 50 30;
+  --rgb-panel-hi: 110 86 0;
+  --rgb-panel: 30 24 4;
+  --rgb-deep: 10 8 2;
+  --rgb-orb1: 255 200 0;
+  --rgb-orb2: 230 50 30;
+  --c-bg: #070602;
+  --c-green: #a6ff4d;
+  --c-green-dim: #5fa82a;
+  --c-text: #fff8d6;
+  --c-muted: #b8a86a;
+  --crt-1: #1a1604;
+  --crt-2: #070500;
+  --phos-bright: #fff7c2;
+  --phos-dim: #7a6a1c;
+  --bezel-1: #1c1a12;
+  --bezel-2: #0a0905;
+  --bezel-edge: #6b5a10;
+  --orb-hi: #fff6b0;
+  --orb-lo: #c23a14;
+  --title-font: 'Avenir Next Condensed', 'Futura', 'Arial Black', system-ui, sans-serif;
+  --title-style: italic;
+  --title-fill: linear-gradient(90deg, #fff36b, #ffd500 45%, #ff4a1c);
+  --sky: linear-gradient(180deg, #070602 0%, #140f02 36%, #4a1404 56%, #e8401c 70%, #140f02 71%, #070602 100%);
+  --sun-fill: linear-gradient(180deg, #fff36b 0%, #ffd500 45%, #e8401c 85%);
+  --sun-glow: 0 0 80px rgb(255 213 0 / 0.5), 0 0 200px rgb(232 64 28 / 0.35);
+  --floor-line: rgb(255 213 0 / 0.5);
+  --palm: #000;
+  --wipe: linear-gradient(100deg, transparent 0%, #000 25%, #ffd500 45%, #e8401c 60%, #000 75%, transparent 100%);
+  --glow: rgb(255 213 0 / 0.45);
+}
+
+/* ---------- parallax backdrop ---------- */
+.backdrop {
+  position: fixed;
+  inset: -80px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.layerStars {
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgb(var(--rgb-line) / 0.7), transparent 60%),
+    radial-gradient(1px 1px at 72% 12%, rgb(var(--rgb-line) / 0.5), transparent 60%),
+    radial-gradient(1.5px 1.5px at 38% 64%, rgb(var(--rgb-line) / 0.55), transparent 60%),
+    radial-gradient(1px 1px at 86% 58%, rgb(var(--rgb-line) / 0.6), transparent 60%),
+    radial-gradient(1px 1px at 22% 82%, rgb(var(--rgb-line) / 0.4), transparent 60%),
+    radial-gradient(1.5px 1.5px at 58% 34%, rgb(var(--rgb-orb2) / 0.55), transparent 60%);
+  background-size: 420px 420px;
+}
+.layerGrid {
+  background: rgb(var(--rgb-line) / 0.26);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='76'%3E%3Cpath d='M38 31v14M31 38h14' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E")
+    repeat;
+  mask-size: 76px 76px;
+}
+.layerHorizon {
+  background:
+    linear-gradient(180deg, transparent 58%, rgb(var(--rgb-accent) / 0.07) 70%, transparent 71%),
+    repeating-linear-gradient(90deg, rgb(var(--rgb-accent) / 0.06) 0 1px, transparent 1px 120px);
+  mask-image: linear-gradient(180deg, transparent 50%, #000 75%, transparent 100%);
+}
+.layerOrbs span {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+}
+.orb1 {
+  width: 46vw;
+  height: 46vw;
+  left: 8%;
+  top: 4%;
+  background: radial-gradient(circle, rgb(var(--rgb-orb1) / 0.32), transparent 70%);
+}
+.orb2 {
+  width: 38vw;
+  height: 38vw;
+  right: 4%;
+  bottom: 0;
+  background: radial-gradient(circle, rgb(var(--rgb-orb2) / 0.2), transparent 70%);
+}
+.sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -10%;
+  height: 10%;
+  background: linear-gradient(180deg, transparent, rgb(var(--rgb-accent) / 0.05), transparent);
+}
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.65));
+}
+
+/* ---------- NEON COAST scenery (hidden in HOLO) ---------- */
+.scenery {
+  display: none;
+  position: absolute;
+  inset: 0;
+}
+[data-theme='neon'] .scenery,
+[data-theme='dojo'] .scenery {
+  display: block;
+}
+[data-theme='neon'] .layerGrid,
+[data-theme='dojo'] .layerGrid {
+  opacity: 0.35;
+}
+.sky {
+  position: absolute;
+  inset: 0;
+  background: var(--sky);
+  opacity: 0.85;
+}
+.sun {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 42vh;
+  height: 42vh;
+  margin-left: -21vh;
+  border-radius: 50%;
+  background: var(--sun-fill);
+  box-shadow: var(--sun-glow);
+  mask: linear-gradient(
+    180deg,
+    #000 52%,
+    transparent 52% 56%,
+    #000 56% 63%,
+    transparent 63% 68%,
+    #000 68% 74%,
+    transparent 74% 80%,
+    #000 80% 85%,
+    transparent 85%
+  );
+}
+.floor {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  top: 70%;
+  height: 60%;
+  transform: perspective(300px) rotateX(62deg);
+  transform-origin: 50% 0;
+  background:
+    repeating-linear-gradient(90deg, var(--floor-line) 0 2px, transparent 2px 80px),
+    repeating-linear-gradient(0deg, var(--floor-line) 0 2px, transparent 2px 60px);
+  mask-image: linear-gradient(180deg, transparent, #000 30%);
+}
+.palms {
+  position: absolute;
+  bottom: 24%;
+  width: 100%;
+  height: 46vh;
+  color: var(--palm);
+}
+.palms svg {
+  position: absolute;
+  bottom: 0;
+  height: 100%;
+}
+.palmLeft {
+  left: 2%;
+}
+.palmRight {
+  right: 1%;
+  transform: scaleX(-1);
+}
+.wipe {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  pointer-events: none;
+  visibility: hidden;
+  background: var(--wipe);
+  mix-blend-mode: screen;
+}
+
+/* Inset the dojo robots so their silhouettes stay on screen. */
+[data-theme='dojo'] .palmLeft {
+  left: 7%;
+}
+[data-theme='dojo'] .palmRight {
+  right: 6%;
+}

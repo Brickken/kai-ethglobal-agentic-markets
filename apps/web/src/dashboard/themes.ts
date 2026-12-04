@@ -1,0 +1,19 @@
+// Theme identifiers. The palettes are defined in scene.module.css.
+export const THEMES = [
+  { id: 'holo', label: 'HOLO GRID', icon: '◈' },
+  { id: 'neon', label: 'NEON COAST', icon: '☀' },
+  { id: 'dojo', label: 'DOJO', icon: '◈' },
+] as const;
+
+export type TThemeId = (typeof THEMES)[number]['id'];
+
+export const DEFAULT_THEME: TThemeId = 'holo';
+
+export const isThemeId = (value: unknown): value is TThemeId => THEMES.some((theme) => theme.id === value);
+
+export const nextTheme = (current: TThemeId): TThemeId => {
+  const index = THEMES.findIndex((theme) => theme.id === current);
+  return THEMES[(index + 1) % THEMES.length]?.id ?? DEFAULT_THEME;
+};
+
+export const themeOf = (id: TThemeId) => THEMES.find((theme) => theme.id === id) ?? THEMES[0];
