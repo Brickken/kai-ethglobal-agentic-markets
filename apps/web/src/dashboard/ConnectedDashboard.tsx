@@ -31,19 +31,21 @@ function amount(value: string | null | undefined, symbol?: string) {
   return symbol ? `${value} ${symbol}` : value;
 }
 
+function displayChainTime(seconds: number) {
+  const date = new Date(seconds * 1000);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : `${seconds} (Unix seconds)`;
+}
+
 function describeMandate(mandate: AgentMandate, chainTimestamp: number | undefined): IDetail[] {
   if (!mandate.exists) return [{ label: 'Status', value: 'No mandate granted' }];
   const rows: IDetail[] = [
     { label: 'Status', value: mandateStatus(mandate, chainTimestamp) },
     { label: 'Contract', value: mandate.target },
   ];
+  if (mandate.validFrom) rows.push({ label: 'Valid from', value: displayChainTime(mandate.validFrom) });
   if (mandate.validUntil === NO_MANDATE_EXPIRY) rows.push({ label: 'Expiry', value: 'No expiry' });
   if (mandate.validUntil !== undefined && mandate.validUntil !== NO_MANDATE_EXPIRY) {
-    const expiry = new Date(mandate.validUntil * 1000);
-    rows.push({
-      label: 'Expiry',
-      value: Number.isFinite(expiry.getTime()) ? expiry.toISOString() : `${mandate.validUntil} (Unix seconds)`,
-    });
+    rows.push({ label: 'Expiry', value: displayChainTime(mandate.validUntil) });
   }
   if (mandate.treasury) rows.push({ label: 'Allowed treasury', value: mandate.treasury });
   if (mandate.token) {
@@ -122,7 +124,7 @@ export async function ConnectedDashboard() {
           <Details
             rows={[
               { label: 'Status', value: 'Enabled' },
-              { label: 'Topic', value: audit.topicId ?? 'Unavailable' },
+              { label: 'Topic', value: audit.topicId ?? 'Unavailable', href: audit.topicExplorerUrl },
               { label: 'Pending messages', value: audit.pendingCount?.toString() ?? 'Unavailable' },
             ]}
           />

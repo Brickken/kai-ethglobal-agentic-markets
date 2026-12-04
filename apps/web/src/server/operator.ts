@@ -14,12 +14,16 @@ const config = z
   })
   .safeParse(process.env);
 
-const allowedAccounts = new Set(
-  (process.env.KAI_OPERATOR_GITHUB_IDS ?? '')
-    .split(',')
-    .map((id) => id.trim())
-    .filter((id) => /^\d+$/.test(id)),
-);
+export function parseOperatorIds(raw: string | undefined) {
+  return new Set(
+    (raw ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => /^\d+$/.test(id)),
+  );
+}
+
+const allowedAccounts = parseOperatorIds(process.env.KAI_OPERATOR_GITHUB_IDS);
 
 export const auth =
   config.success && allowedAccounts.size > 0

@@ -248,6 +248,16 @@
   overflow-wrap: anywhere;
 }
 
+.detailLink {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.detailLink:focus-visible {
+  outline: 2px solid var(--c-cyan);
+  outline-offset: 2px;
+}
+
 .runControls {
   display: flex;
   align-items: center;

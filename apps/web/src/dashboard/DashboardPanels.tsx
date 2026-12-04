@@ -23,15 +23,24 @@ export function Panel({ id, title, children }: IPanelProps) {
 export interface IDetail {
   label: string;
   value: string;
+  href?: string;
 }
 
 export function Details({ rows }: { rows: IDetail[] }) {
   return (
     <dl className={styles.details}>
-      {rows.map(({ label, value }) => (
+      {rows.map(({ label, value, href }) => (
         <div className={styles.row} key={label}>
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd>
+            {href ? (
+              <a className={styles.detailLink} href={href} target="_blank" rel="noopener noreferrer">
+                {value}
+              </a>
+            ) : (
+              value
+            )}
+          </dd>
         </div>
       ))}
     </dl>

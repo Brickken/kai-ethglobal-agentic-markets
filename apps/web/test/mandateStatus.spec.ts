@@ -16,3 +16,22 @@ describe('mandate expiry', () => {
     expect(mandateStatus(mandate, undefined)).toBe('Recorded (expiry unverified)');
   });
 });
+
+describe('mandate start', () => {
+  const scheduled = { ...mandate, validFrom: 50 };
+
+  it('is not yet valid before the on-chain start', () => {
+    expect(mandateStatus(scheduled, 49)).toBe('Not yet valid');
+    expect(mandateStatus({ ...scheduled, validUntil: NO_MANDATE_EXPIRY }, 49)).toBe('Not yet valid');
+  });
+  it('becomes valid at the start timestamp', () => {
+    expect(mandateStatus(scheduled, 50)).toBe('Recorded');
+  });
+  it('does not infer the start without a verified chain timestamp', () => {
+    expect(mandateStatus(scheduled, undefined)).toBe('Recorded (expiry unverified)');
+  });
+  it('keeps revoked and frozen ahead of the start check', () => {
+    expect(mandateStatus({ ...scheduled, revoked: true }, 49)).toBe('Revoked');
+    expect(mandateStatus({ ...scheduled, agentFrozen: true }, 49)).toBe('Frozen');
+  });
+});

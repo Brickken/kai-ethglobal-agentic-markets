@@ -14,9 +14,16 @@ const healthSchema = z.object({
   skill: z.string().nullable().optional(),
   treasuryTransfer: z.object({ token: addressSchema, recipient: addressSchema }).optional(),
   hcs: z
-    .object({ enabled: z.boolean(), topicId: z.string().optional(), pendingCount: z.number().optional() })
+    .object({
+      enabled: z.boolean(),
+      topicId: z.string().optional(),
+      topicExplorerUrl: z.url({ protocol: /^https?$/ }).optional(),
+      pendingCount: z.number().optional(),
+    })
     .optional(),
 });
+
+const chainTimestampSchema = z.number().int().min(0).max(NO_MANDATE_EXPIRY);
 
 const mandateSchema = z.object({
   exists: z.boolean(),
@@ -24,7 +31,8 @@ const mandateSchema = z.object({
   revoked: z.boolean(),
   agentFrozen: z.boolean(),
   principalFrozen: z.boolean(),
-  validUntil: z.number().int().min(0).max(NO_MANDATE_EXPIRY).optional(),
+  validFrom: chainTimestampSchema.optional(),
+  validUntil: chainTimestampSchema.optional(),
   executor: addressSchema.optional(),
   treasury: addressSchema.optional(),
   token: z

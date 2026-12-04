@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
+const RPC_TIMEOUT_MS = 5_000;
 const rpcUrl = z.url({ protocol: /^https?$/ }).safeParse(process.env.KAI_CHAIN_RPC_URL);
 const hexQuantity = z.string().regex(/^0x[0-9a-f]+$/i);
 const chainResult = z.object({ result: hexQuantity });
@@ -13,7 +14,7 @@ async function callRpc(method: 'eth_chainId' | 'eth_getBlockByNumber', params: u
     method: 'POST',
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(2500),
+    signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
     cache: 'no-store',
     redirect: 'error',
   });
