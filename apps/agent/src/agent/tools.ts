@@ -17,6 +17,7 @@ import type { MandateService } from '../chain/mandate.ts';
 import type { TokenService } from '../chain/tokens.ts';
 import type { EventBus } from '../events/bus.ts';
 import { errorMessage, toJson } from '../json.ts';
+import { checkTreasuryTransfer, type TreasuryTransferConfig } from './skills/treasuryTransfer.ts';
 
 export interface ToolDeps {
   chainId: number;
@@ -28,6 +29,7 @@ export interface ToolDeps {
   execution: ExecutionService;
   tokens: TokenService;
   bus: EventBus;
+  treasuryTransfer?: TreasuryTransferConfig | undefined;
   uniswapV3SwapRouter?: Address | undefined;
 }
 
@@ -113,6 +115,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
       inputSchema: z.object({ target: z.string().describe('Token symbol, or the address of the target contract') }),
       run: tracked('get_mandate', async ({ target }) => {
         const address = deps.tokens.resolve(target);
+        if (deps.treasuryTransfer) checkTreasuryTransfer(deps.treasuryTransfer, address);
         const view = await deps.mandate.getMandate({ agent: deps.agent, principal: deps.principal, target: address });
         const limits = await Promise.all(
           view.limits.map(async (limit) => {
@@ -143,8 +146,9 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
       description: "Read the executor account's balance of every known token: the funds the agent can act on.",
       inputSchema: z.object({}),
       run: tracked('get_balances', async () => {
+        const tokens = deps.treasuryTransfer ? [deps.treasuryTransfer.token] : Object.values(deps.tokens.known);
         const balances = await Promise.all(
-          Object.values(deps.tokens.known).map(async (token) => ({
+          tokens.map(async (token) => ({
             token,
             balance: await deps.tokens.format(token, await deps.tokens.balanceOf(token, deps.executor)),
           })),
@@ -162,13 +166,20 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
       }),
       run: tracked('transfer_token', async ({ token, to, amount }) => {
         const address = deps.tokens.resolve(token);
+        const recipient = addressOf(to);
+        if (deps.treasuryTransfer) checkTreasuryTransfer(deps.treasuryTransfer, address, recipient);
         const base = await deps.tokens.toBaseUnits(address, amount);
         if (base <= 0n) {
           throw new Error('Transfer amount must be greater than zero.');
         }
-        return execute(prepareTransfer({ token: address, to: addressOf(to), amount: base }));
+        return execute(prepareTransfer({ token: address, to: recipient, amount: base }));
       }),
     }),
+  ];
+
+  if (deps.treasuryTransfer) return tools;
+
+  tools.push(
     betaZodTool({
       name: 'approve_token',
       description: "Approve a spender (such as a DEX router) to use the principal's tokens, through the mandate.",
@@ -183,7 +194,7 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
         return execute(prepareApprove({ token: address, spender: addressOf(spender), amount: base }));
       }),
     }),
-  ];
+  );
 
   const router = deps.uniswapV3SwapRouter;
   if (router) {

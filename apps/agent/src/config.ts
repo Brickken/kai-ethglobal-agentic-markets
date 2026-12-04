@@ -2,8 +2,9 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import type { Hex } from 'viem';
+import { getAddress, zeroAddress, type Hex } from 'viem';
 import { addressSchema } from '@kai/shared';
+import type { TreasuryTransferConfig } from './agent/skills/treasuryTransfer.ts';
 
 /** apps/agent */
 export const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +44,9 @@ const envSchema = z.object({
   KAI_EVENTS_FILE: z.string().default(resolve(appRoot, 'data', 'events.jsonl')),
   AGENT_PRIVATE_KEY: privateKeySchema.optional(),
   PRINCIPAL_ADDRESS: addressSchema.optional(),
+  KAI_SKILL: z.literal('treasury-transfer').optional(),
+  KAI_DEMO_TOKEN: addressSchema.optional(),
+  TREASURY_ADDRESS: addressSchema.optional(),
   KAI_MODEL: z.string().default('claude-opus-5-5'),
   KAI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   KAI_MAX_ITERATIONS: z.coerce.number().int().positive().default(12),
@@ -65,6 +69,7 @@ export interface KaiConfig {
   eventsFile: string;
   agentPrivateKey: Hex | undefined;
   principalAddress: Hex | undefined;
+  treasuryTransfer?: TreasuryTransferConfig;
   model: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   maxIterations: number;
@@ -87,6 +92,11 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
   if ((intervalMs === undefined) !== (goal === undefined)) {
     throw new Error('Set KAI_TRIGGER_INTERVAL_MS and KAI_TRIGGER_GOAL together.');
   }
+  const token = e.KAI_DEMO_TOKEN;
+  const recipient = e.TREASURY_ADDRESS;
+  if (e.KAI_SKILL && (!token || token === zeroAddress || !recipient || recipient === zeroAddress)) {
+    throw new Error('Treasury Transfer requires a nonzero KAI_DEMO_TOKEN and TREASURY_ADDRESS.');
+  }
   return {
     host: e.HOST,
     port: e.PORT,
@@ -101,6 +111,9 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     eventsFile: e.KAI_EVENTS_FILE,
     agentPrivateKey: e.AGENT_PRIVATE_KEY,
     principalAddress: e.PRINCIPAL_ADDRESS,
+    ...(e.KAI_SKILL && token && recipient
+      ? { treasuryTransfer: { token: getAddress(token.toLowerCase()), recipient: getAddress(recipient.toLowerCase()) } }
+      : {}),
     model: e.KAI_MODEL,
     effort: e.KAI_EFFORT,
     maxIterations: e.KAI_MAX_ITERATIONS,

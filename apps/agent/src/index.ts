@@ -62,7 +62,11 @@ if (deployment && mandate && chain.agent && config.principalAddress && config.ru
     principal,
     executor,
     tokens: tokens.known,
-    venues: config.uniswapV3SwapRouter ? [`Uniswap v3 SwapRouter02: ${config.uniswapV3SwapRouter}`] : [],
+    treasuryTransfer: config.treasuryTransfer,
+    venues:
+      !config.treasuryTransfer && config.uniswapV3SwapRouter
+        ? [`Uniswap v3 SwapRouter02: ${config.uniswapV3SwapRouter}`]
+        : [],
   });
   const toolDeps = {
     chainId: config.chainId,
@@ -73,6 +77,7 @@ if (deployment && mandate && chain.agent && config.principalAddress && config.ru
     execution,
     tokens,
     bus,
+    treasuryTransfer: config.treasuryTransfer,
     uniswapV3SwapRouter: config.uniswapV3SwapRouter,
   };
   const runner = new ClaudeGoalRunner({

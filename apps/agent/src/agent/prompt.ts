@@ -1,4 +1,5 @@
 import type { Address } from 'viem';
+import { treasuryTransferInstructions, type TreasuryTransferConfig } from './skills/treasuryTransfer.ts';
 
 export interface PromptContext {
   chainName: string;
@@ -8,6 +9,7 @@ export interface PromptContext {
   executor: Address;
   tokens: Record<string, Address>;
   venues: string[];
+  treasuryTransfer?: TreasuryTransferConfig | undefined;
 }
 
 /**
@@ -19,6 +21,7 @@ export function buildSystemPrompt(context: PromptContext): string {
     .map(([symbol, address]) => `- ${symbol}: ${address}`)
     .join('\n');
   const venues = context.venues.length > 0 ? context.venues.map((venue) => `- ${venue}`).join('\n') : '- none';
+  const skill = context.treasuryTransfer ? `\n${treasuryTransferInstructions(context.treasuryTransfer)}` : '';
   return `You are Kai, an autonomous treasury agent. You act on behalf of a principal, within an on-chain mandate.
 
 How you act:
@@ -39,5 +42,5 @@ Context:
 - Known tokens:
 ${tokens || '- none'}
 - Venues:
-${venues}`;
+${venues}${skill}`;
 }

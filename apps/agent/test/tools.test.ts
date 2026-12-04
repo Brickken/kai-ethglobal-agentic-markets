@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAddress, maxUint256, parseUnits, type Address, type Hex } from 'viem';
+import { decodeFunctionData, erc20Abi, getAddress, maxUint256, parseUnits, type Address, type Hex } from 'viem';
 import { NO_MANDATE_EXPIRY } from '@kai/shared';
+import type { TreasuryTransferConfig } from '../src/agent/skills/treasuryTransfer.ts';
 import { createKaiTools } from '../src/agent/tools.ts';
 import type { ExecutionService } from '../src/chain/execution.ts';
 import type { MandateService, MandateView } from '../src/chain/mandate.ts';
@@ -14,14 +15,17 @@ const USDC = getAddress('0x1111111111111111111111111111111111111111');
 const TBILL = getAddress('0x2222222222222222222222222222222222222222');
 const TREASURY = getAddress('0x000000000000000000000000000000000000dEaD');
 
-function makeTools(view?: MandateView) {
-  const execute = vi.fn(async () => ({
+function makeTools(view?: MandateView, treasuryTransfer?: TreasuryTransferConfig) {
+  const execute = vi.fn<ExecutionService['execute']>(async () => ({
     status: 'executed' as const,
     hash: `0x${'11'.repeat(32)}` as Hex,
     blockNumber: '1',
     explorerUrl: undefined,
   }));
+  const balanceOf = vi.fn(async () => 10_000_000n);
   const tokens = {
+    balanceOf,
+    format: async () => '10 kUSDC',
     known: { kUSDC: USDC, kTBILL: TBILL },
     resolve: (input: string): Address => {
       if (input.toLowerCase() === 'kusdc') return USDC;
@@ -48,6 +52,7 @@ function makeTools(view?: MandateView) {
       tokens,
       bus: new EventBus(),
       uniswapV3SwapRouter: ROUTER,
+      treasuryTransfer,
     },
     'tools-test',
   );
@@ -56,10 +61,32 @@ function makeTools(view?: MandateView) {
     if (!tool) throw new Error(`Missing tool ${name}`);
     return tool;
   };
-  return { byName, execute };
+  return { byName, execute, tools, balanceOf };
 }
 
 describe('createKaiTools validation', () => {
+  it('limits Treasury Transfer to the configured token, treasury and three existing tools', async () => {
+    const { byName, tools, execute, balanceOf } = makeTools(undefined, { token: USDC, recipient: TREASURY });
+    expect(tools.map((tool) => tool.name)).toEqual(['get_mandate', 'get_balances', 'transfer_token']);
+
+    await byName('get_balances').run({});
+    expect(balanceOf).toHaveBeenCalledExactlyOnceWith(USDC, PRINCIPAL);
+    expect(await byName('get_mandate').run({ target: 'kTBILL' })).toContain('only supports the configured demo token');
+
+    const transfer = byName('transfer_token');
+    expect(await transfer.run({ token: 'kTBILL', to: TREASURY, amount: '1' })).toContain('configured demo token');
+    expect(await transfer.run({ token: 'kUSDC', to: ROUTER, amount: '1' })).toContain('configured treasury recipient');
+    expect(execute).not.toHaveBeenCalled();
+
+    expect(await transfer.run({ token: 'kUSDC', to: TREASURY.toLowerCase(), amount: '1' })).toContain('"EXECUTED"');
+    const [call] = execute.mock.calls[0]!;
+    expect(call.target).toBe(USDC);
+    expect(decodeFunctionData({ abi: erc20Abi, data: call.data })).toMatchObject({
+      functionName: 'transfer',
+      args: [TREASURY, 1_000_000n],
+    });
+  });
+
   it('formats a perpetual mandate and unlimited caps as null', async () => {
     const { byName } = makeTools({
       exists: true,
