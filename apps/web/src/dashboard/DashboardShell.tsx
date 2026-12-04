@@ -15,7 +15,15 @@ const sections = [
   ['audit', 'Audit'],
 ] as const;
 
-export function DashboardShell({ children, account }: { children: ReactNode; account?: ReactNode }) {
+export function DashboardShell({
+  children,
+  account,
+  showNavigation = true,
+}: {
+  children: ReactNode;
+  account?: ReactNode;
+  showNavigation?: boolean;
+}) {
   const wipe = useRef<HTMLDivElement>(null);
   const { theme, cycle } = useTheme(wipe);
   const [isStacked, setIsStacked] = useState(true);
@@ -50,14 +58,16 @@ export function DashboardShell({ children, account }: { children: ReactNode; acc
           {account}
         </div>
       </header>
-      <div className={styles.workspace}>
-        <nav className={styles.nav} aria-label="Dashboard sections">
-          {sections.map(([id, label]) => (
-            <a href={`#${id}`} key={id}>
-              {label}
-            </a>
-          ))}
-        </nav>
+      <div className={`${styles.workspace} ${showNavigation ? '' : styles.centered}`}>
+        {showNavigation && (
+          <nav className={styles.nav} aria-label="Dashboard sections">
+            {sections.map(([id, label]) => (
+              <a href={`#${id}`} key={id}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
         <main className={styles.content}>{children}</main>
       </div>
     </div>

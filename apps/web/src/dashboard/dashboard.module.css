@@ -94,6 +94,30 @@
   min-width: 0;
 }
 
+.centered {
+  width: min(100% - 32px, 480px);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.signIn {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.accountName {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.81rem;
+}
+
+.feedback {
+  color: var(--c-amber);
+  overflow-wrap: anywhere;
+}
+
 .nav {
   display: flex;
   flex-direction: column;

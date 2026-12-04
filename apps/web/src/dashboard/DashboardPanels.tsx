@@ -37,7 +37,15 @@ export function Details({ rows }: { rows: IDetail[] }) {
   );
 }
 
-export function DashboardPanels({ overview, mandate }: { overview: ReactNode; mandate: ReactNode }) {
+export function DashboardPanels({
+  overview,
+  mandate,
+  audit,
+}: {
+  overview: ReactNode;
+  mandate: ReactNode;
+  audit?: ReactNode;
+}) {
   return (
     <>
       <h1 className={styles.title}>Kai operator dashboard</h1>
@@ -60,7 +68,7 @@ export function DashboardPanels({ overview, mandate }: { overview: ReactNode; ma
           <p>Run history and transaction events will appear here.</p>
         </Panel>
         <Panel id="audit" title="HCS audit trail">
-          <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>
+          {audit ?? <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>}
         </Panel>
       </div>
     </>
