@@ -134,7 +134,7 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 
 | Method and path                          | Description                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, Treasury Transfer config, HCS status, runs enabled                            |
+| `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, active `skill`, Treasury Transfer config, HCS status, runs enabled            |
 | `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled) |
 | `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                                        |
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                      |

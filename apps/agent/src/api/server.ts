@@ -24,6 +24,7 @@ export interface AppStatus {
   model: string;
   registry: Address | undefined;
   tokens: Record<string, Address>;
+  skill?: 'treasury-transfer' | null | undefined;
   treasuryTransfer?: TreasuryTransferConfig | undefined;
   hcs?:
     | {
@@ -235,6 +236,7 @@ export function createApp(deps: AppDeps): Hono {
       ok: true,
       runsEnabled: deps.runs !== undefined && runTokenHash !== undefined,
       ...deps.status,
+      skill: deps.status.skill ?? null,
       ...(deps.audit
         ? {
             hcs: {

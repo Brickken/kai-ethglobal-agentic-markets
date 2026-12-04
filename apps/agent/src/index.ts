@@ -164,6 +164,7 @@ const app = createApp({
     model: config.model,
     registry: deployment?.agentMandate,
     tokens: tokens.known,
+    skill: config.skill ?? null,
     treasuryTransfer: config.treasuryTransfer,
     hcs: audit
       ? { enabled: true, topicId: audit.topicId, topicExplorerUrl: audit.topicExplorerUrl }

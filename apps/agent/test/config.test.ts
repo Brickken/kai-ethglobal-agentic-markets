@@ -20,8 +20,11 @@ describe('parseConfig', () => {
     const token = '0x1111111111111111111111111111111111111111';
     const recipient = '0x2222222222222222222222222222222222222222';
     const env = { KAI_DEMO_TOKEN: token, TREASURY_ADDRESS: recipient };
+    expect(parseConfig(env).skill).toBeUndefined();
     expect(parseConfig(env).treasuryTransfer).toBeUndefined();
-    expect(parseConfig({ ...env, KAI_SKILL: 'treasury-transfer' }).treasuryTransfer).toEqual({ token, recipient });
+    const withSkill = parseConfig({ ...env, KAI_SKILL: 'treasury-transfer' });
+    expect(withSkill.skill).toBe('treasury-transfer');
+    expect(withSkill.treasuryTransfer).toEqual({ token, recipient });
     expect(() => parseConfig({ KAI_SKILL: 'treasury-transfer' })).toThrow(/requires a nonzero/);
   });
 

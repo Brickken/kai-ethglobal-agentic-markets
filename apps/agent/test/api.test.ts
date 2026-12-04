@@ -56,10 +56,22 @@ const post = (goal: unknown) => ({
 });
 
 describe('agent API', () => {
-  it('reports health and status', async () => {
+  it('reports health and status including the active skill', async () => {
     const { app } = setup({ run: async () => 'ok' });
     const body = await (await app.request('/health', { headers: auth })).json();
-    expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent });
+    expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent, skill: null });
+
+    const withSkill = createApp({
+      bus: new EventBus(),
+      runs: undefined,
+      mandate: undefined,
+      runApiToken,
+      corsOrigin: frontendOrigin,
+      status: { ...status, skill: 'treasury-transfer' },
+    });
+    expect(await (await withSkill.request('/health', { headers: auth })).json()).toMatchObject({
+      skill: 'treasury-transfer',
+    });
   });
 
   it('requires authentication for reads and omits raw tool input from dashboard history', async () => {

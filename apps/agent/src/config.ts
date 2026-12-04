@@ -83,6 +83,7 @@ export interface KaiConfig {
   eventsFile: string;
   agentPrivateKey: Hex | undefined;
   principalAddress: Hex | undefined;
+  skill?: 'treasury-transfer' | undefined;
   treasuryTransfer?: TreasuryTransferConfig;
   model: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -138,6 +139,7 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     eventsFile: e.KAI_EVENTS_FILE,
     agentPrivateKey: e.AGENT_PRIVATE_KEY,
     principalAddress: e.PRINCIPAL_ADDRESS,
+    ...(e.KAI_SKILL ? { skill: e.KAI_SKILL } : {}),
     ...(e.KAI_SKILL && token && recipient
       ? { treasuryTransfer: { token: getAddress(token.toLowerCase()), recipient: getAddress(recipient.toLowerCase()) } }
       : {}),
