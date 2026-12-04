@@ -48,4 +48,21 @@ describe('parseConfig', () => {
   it('rejects a malformed private key', () => {
     expect(() => parseConfig({ AGENT_PRIVATE_KEY: '0x1234' })).toThrow(/Invalid configuration/);
   });
+
+  it('validates HCS audit configuration and Mirror Node override', () => {
+    const config = parseConfig({
+      KAI_HCS_TOPIC_ID: '0.0.123456',
+      HEDERA_OPERATOR_ID: '0.0.5000',
+      HEDERA_OPERATOR_KEY: '302e020100300506032b65700422042000',
+      HEDERA_MIRROR_NODE_URL: 'https://testnet.mirrornode.hedera.com',
+    });
+    expect(config.hcs).toEqual({
+      topicId: '0.0.123456',
+      operatorId: '0.0.5000',
+      operatorKey: '302e020100300506032b65700422042000',
+    });
+    expect(config.hederaMirrorNodeUrl).toBe('https://testnet.mirrornode.hedera.com');
+    expect(() => parseConfig({ KAI_HCS_TOPIC_ID: '0.0.123456' })).toThrow(/requires HEDERA_OPERATOR_ID/);
+    expect(() => parseConfig({ KAI_HCS_TOPIC_ID: 'bad-id' })).toThrow(/Invalid configuration/);
+  });
 });

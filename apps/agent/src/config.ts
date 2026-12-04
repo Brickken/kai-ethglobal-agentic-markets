@@ -25,6 +25,8 @@ const originSchema = z
     'Expected a single HTTP(S) origin with no trailing slash',
   );
 
+const hederaEntityIdSchema = z.string().regex(/^\d+\.\d+\.\d+$/, 'Expected a Hedera entity ID such as 0.0.123456');
+
 const envSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().positive().default(8787),
@@ -39,6 +41,10 @@ const envSchema = z.object({
     .optional(),
   KAI_CHAIN_ID: z.coerce.number().int().default(11155111),
   KAI_RPC_URL: z.url().optional(),
+  HEDERA_MIRROR_NODE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  KAI_HCS_TOPIC_ID: hederaEntityIdSchema.optional(),
+  HEDERA_OPERATOR_ID: hederaEntityIdSchema.optional(),
+  HEDERA_OPERATOR_KEY: z.string().trim().min(1).optional(),
   SIM_ETHEREUM_RPC_URL: z.url({ protocol: /^https?$/ }).optional(),
   KAI_DEPLOYMENTS_DIR: z.string().default(resolve(repoRoot, 'contracts', 'deployments')),
   KAI_EVENTS_FILE: z.string().default(resolve(appRoot, 'data', 'events.jsonl')),
@@ -55,6 +61,12 @@ const envSchema = z.object({
   UNISWAP_V3_SWAP_ROUTER: addressSchema.optional(),
 });
 
+export interface HcsConfig {
+  topicId: string;
+  operatorId: string;
+  operatorKey: string;
+}
+
 export interface KaiConfig {
   host: string;
   port: number;
@@ -64,6 +76,8 @@ export interface KaiConfig {
   trigger: { intervalMs: number; goal: string } | undefined;
   chainId: number;
   rpcUrl: string | undefined;
+  hederaMirrorNodeUrl: string | undefined;
+  hcs?: HcsConfig | undefined;
   simulationEthereumRpcUrl: string | undefined;
   deploymentsDir: string;
   eventsFile: string;
@@ -92,6 +106,9 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
   if ((intervalMs === undefined) !== (goal === undefined)) {
     throw new Error('Set KAI_TRIGGER_INTERVAL_MS and KAI_TRIGGER_GOAL together.');
   }
+  if (e.KAI_HCS_TOPIC_ID && (!e.HEDERA_OPERATOR_ID || !e.HEDERA_OPERATOR_KEY)) {
+    throw new Error('KAI_HCS_TOPIC_ID requires HEDERA_OPERATOR_ID and HEDERA_OPERATOR_KEY.');
+  }
   const token = e.KAI_DEMO_TOKEN;
   const recipient = e.TREASURY_ADDRESS;
   if (e.KAI_SKILL && (!token || token === zeroAddress || !recipient || recipient === zeroAddress)) {
@@ -106,6 +123,16 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
     trigger: intervalMs !== undefined && goal !== undefined ? { intervalMs, goal } : undefined,
     chainId: e.KAI_CHAIN_ID,
     rpcUrl: e.KAI_RPC_URL,
+    hederaMirrorNodeUrl: e.HEDERA_MIRROR_NODE_URL,
+    ...(e.KAI_HCS_TOPIC_ID && e.HEDERA_OPERATOR_ID && e.HEDERA_OPERATOR_KEY
+      ? {
+          hcs: {
+            topicId: e.KAI_HCS_TOPIC_ID,
+            operatorId: e.HEDERA_OPERATOR_ID,
+            operatorKey: e.HEDERA_OPERATOR_KEY,
+          },
+        }
+      : {}),
     simulationEthereumRpcUrl: e.SIM_ETHEREUM_RPC_URL,
     deploymentsDir: e.KAI_DEPLOYMENTS_DIR,
     eventsFile: e.KAI_EVENTS_FILE,
