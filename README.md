@@ -41,7 +41,7 @@ replay against the parent block.
 | `packages/sim/`    | Request validation and the Forge adapter for the goal-first transfer preview.                       |
 | `packages/shared/` | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
 | `apps/agent/`      | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
-| `apps/web/`        | Wizard and dashboard (Next.js). Not created yet: see [Web app](#web-app-appsweb)                    |
+| `apps/web/`        | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                          |
 | `docs/`            | Plan, AI usage disclosure                                                                           |
 
 ## Requirements
@@ -103,19 +103,11 @@ holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the princ
 
 ## Web app (`apps/web`)
 
-The wizard and dashboard are a Next.js app in `apps/web`. To add it to the workspace:
+See the [dashboard README](apps/web/README.md) for workspace startup and verification.
 
-1. `pnpm create next-app apps/web`, then set `"name": "@kai/web"` in `apps/web/package.json`.
-2. Add `"@kai/shared": "workspace:*"` to its dependencies and run `pnpm install` at the repository root.
-3. In `apps/web/next.config.ts`, set `transpilePackages: ['@kai/shared']`. The package ships TypeScript source, not a
-   build.
-4. Run it with `pnpm --filter @kai/web dev`, next to `pnpm dev` for the agent service (port 8787). Set `CORS_ORIGIN` to the exact UI origin if it differs from `http://localhost:3000`.
-   Keep the agent API on a loopback interface or a private network accessible only to the UI server. The UI server
-   authenticates requests for all routes, including event history, SSE, run history, mandate reads and health.
-   Keep the bearer token server-side and attach it to all agent API requests. Use a same-origin authenticated
-   server route for the dashboard's EventSource. Forward `Last-Event-ID` and stream the response without buffering
-   or caching. The dashboard feed includes goals and run summaries, with a generic planning status and tool names
-   in place of internal reasoning and raw tool arguments.
+Keep the agent API on a loopback interface or a private network accessible only to the UI server. Authenticate all
+dashboard API requests on the UI server and attach the agent bearer token there. For the timeline, use a same-origin
+authenticated EventSource route, forward `Last-Event-ID`, and stream the response without buffering or caching.
 
 `@kai/shared` gives the web app the contract ABIs for wagmi and viem, the chains with explorer links, the EIP-712 domain
 and types for the mandate grant signature, and the zod schema of the event feed. Its `typecheck` also compiles it with
