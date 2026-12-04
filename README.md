@@ -157,6 +157,13 @@ checks the principal's EIP-7702 delegation. With the contracts in PR #2, the sta
 factory's address for the principal is deployed, belongs to that principal and can record execution. The
 enforcement demo still performs these identity checks.
 
+## Treasury Transfer skill
+
+Set `KAI_SKILL=treasury-transfer` in the agent environment to use the same `KAI_DEMO_TOKEN` and
+`TREASURY_ADDRESS` as the demo bootstrap. The agent can read the mandate and executor balance for that token
+and transfer it to the configured treasury. Each transfer still goes through the RAMS execution path.
+Run once and the interval trigger both use the configured skill. Skill selection is deployment-wide.
+
 ## Interval trigger
 
 Set `KAI_TRIGGER_INTERVAL_MS` and `KAI_TRIGGER_GOAL` in the agent environment to schedule a recurring goal.
