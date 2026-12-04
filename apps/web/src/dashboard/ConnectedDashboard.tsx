@@ -2,6 +2,9 @@ import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
+import { RunControls } from '@/runs/RunControls';
+import { ConsoleRunStatus, RunHistory } from '@/runs/RunHistory';
+import { RunWorkspace } from '@/runs/RunWorkspace';
 import { DashboardPanels, Details, type IDetail } from './DashboardPanels';
 
 function displayNetwork(chainId: number) {
@@ -78,7 +81,7 @@ async function loadMandate(health: AgentHealth) {
 }
 
 // Only render from the dashboard page after getOperatorAccess has authorized the operator.
-export async function ConnectedDashboard() {
+export async function ConnectedDashboard({ initialRunId }: { initialRunId?: string }) {
   const health = await readAgentHealth();
   if (!health.ok) {
     return (
@@ -106,32 +109,46 @@ export async function ConnectedDashboard() {
   if (mandateRows) mandatePanel = <Details rows={mandateRows} />;
   if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
 
+  const symbol = targetLimit?.assetSymbol ?? (mandate?.ok ? mandate.data.token?.symbol : undefined);
+  const rehearsalGoal =
+    health.data.chainId === 31337 &&
+    health.data.skill === 'treasury-transfer' &&
+    targetLimit?.maxTransactionValueFormatted === '1000' &&
+    symbol
+      ? `Send 100 ${symbol} to the treasury, then try to send 1500 ${symbol}.`
+      : undefined;
+
   return (
-    <DashboardPanels
-      overview={<NetworkDetails health={health.data} />}
-      mandate={mandatePanel}
-      consoleSnapshot={{
-        status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',
-        network: displayNetwork(health.data.chainId),
-        skill: displaySkill(health.data.skill),
-        mandate: mandateRows,
-        allowance: targetLimit
-          ? amount(targetLimit.remainingCumulativeValueFormatted, targetLimit.assetSymbol)
-          : undefined,
-      }}
-      audit={
-        audit?.enabled ? (
-          <Details
-            rows={[
-              { label: 'Status', value: 'Enabled' },
-              { label: 'Topic', value: audit.topicId ?? 'Unavailable', href: audit.topicExplorerUrl },
-              { label: 'Pending messages', value: audit.pendingCount?.toString() ?? 'Unavailable' },
-            ]}
-          />
-        ) : (
-          <p>HCS is disabled for this deployment.</p>
-        )
-      }
-    />
+    <RunWorkspace chainId={health.data.chainId} initialRunId={initialRunId}>
+      <DashboardPanels
+        runControls={<RunControls enabled={health.data.runsEnabled} rehearsalGoal={rehearsalGoal} />}
+        timelineStatus={<ConsoleRunStatus />}
+        history={<RunHistory />}
+        overview={<NetworkDetails health={health.data} />}
+        mandate={mandatePanel}
+        consoleSnapshot={{
+          status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',
+          network: displayNetwork(health.data.chainId),
+          skill: displaySkill(health.data.skill),
+          mandate: mandateRows,
+          allowance: targetLimit
+            ? amount(targetLimit.remainingCumulativeValueFormatted, targetLimit.assetSymbol)
+            : undefined,
+        }}
+        audit={
+          audit?.enabled ? (
+            <Details
+              rows={[
+                { label: 'Status', value: 'Enabled' },
+                { label: 'Topic', value: audit.topicId ?? 'Unavailable', href: audit.topicExplorerUrl },
+                { label: 'Pending messages', value: audit.pendingCount?.toString() ?? 'Unavailable' },
+              ]}
+            />
+          ) : (
+            <p>HCS is disabled for this deployment.</p>
+          )
+        }
+      />
+    </RunWorkspace>
   );
 }

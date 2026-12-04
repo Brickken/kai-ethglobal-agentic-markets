@@ -14,6 +14,10 @@ const config = z
   })
   .safeParse(process.env);
 
+export function isOperatorOrigin(request: Request) {
+  return config.success && request.headers.get('Origin') === new URL(config.data.BETTER_AUTH_URL).origin;
+}
+
 export function parseOperatorIds(raw: string | undefined) {
   return new Set(
     (raw ?? '')

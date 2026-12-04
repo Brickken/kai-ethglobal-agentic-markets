@@ -31,5 +31,16 @@ instance, use `http://127.0.0.1:8545`. The dashboard verifies the chain ID and c
 block timestamp. When that timestamp is unavailable, the dashboard shows the expiry as unverified.
 
 Anvil runs alongside the agent. Prepare the deployment and mandate using the root README, then sign in to confirm that
-the dashboard reports Anvil (`31337`) and the expected mandate. Run submission and the live event stream are a separate
-integration step.
+the dashboard reports Anvil (`31337`) and the expected mandate.
+
+## Run once and timeline rehearsal
+
+With the Treasury Transfer backend running, use **Run once** in the CRT terminal. For the standard Anvil mandate with a
+1,000-token cap, **Use Anvil rehearsal goal** fills in the 100-token transfer followed by a 1,500-token attempt. Confirm
+that the timeline shows the executed transfer, the `OVER_TX_CAP` decision and the treasury balance.
+
+While a transaction is pending, refresh the dashboard. The selected run is restored from `?run=<id>`, and its transaction
+hash stays visible until a receipt is observed. Reconnecting the live feed resumes from the latest event ID. The dashboard
+reads history during recovery and only submits a new goal when the operator explicitly presses **Run once**.
+
+Run the frontend regression tests with `pnpm --filter @kai/web test`.

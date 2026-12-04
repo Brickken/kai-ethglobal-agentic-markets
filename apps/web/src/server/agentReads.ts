@@ -2,6 +2,7 @@ import 'server-only';
 
 import { addressSchema, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { z } from 'zod';
+import { type AgentRead, parseAgentJson, requestAgent } from './agentTransport';
 
 const healthSchema = z.object({
   chainId: z.number().int().positive(),
@@ -56,53 +57,25 @@ const mandateSchema = z.object({
 
 export type AgentHealth = z.infer<typeof healthSchema>;
 export type AgentMandate = z.infer<typeof mandateSchema>;
-export type AgentRead<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
-
-const agentConfig = z
-  .object({
-    KAI_AGENT_BASE_URL: z.url({ protocol: /^https?$/ }),
-    KAI_RUN_API_TOKEN: z.string().min(1),
-  })
-  .safeParse(process.env);
-
 async function readAgent<T>(
   pathname: '/health' | '/mandate',
   schema: z.ZodType<T>,
   target?: string,
 ): Promise<AgentRead<T>> {
-  if (!agentConfig.success) {
-    return { ok: false, status: 503, message: 'Configure the dashboard connection to the agent service.' };
+  const result = await requestAgent(pathname, { query: target ? new URLSearchParams({ target }) : undefined });
+  if (!result.ok) return result;
+
+  if (pathname === '/mandate' && result.data.status === 400) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'The agent needs a target, principal and agent address to read the mandate.',
+    };
   }
-
-  const url = new URL(pathname, agentConfig.data.KAI_AGENT_BASE_URL);
-  if (target) url.searchParams.set('target', target);
-
-  try {
-    const response = await fetch(url, {
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(8_000),
-      headers: { Authorization: `Bearer ${agentConfig.data.KAI_RUN_API_TOKEN}`, Accept: 'application/json' },
-    });
-
-    if (!response.ok) {
-      if (pathname === '/mandate' && response.status === 400) {
-        return {
-          ok: false,
-          status: 400,
-          message: 'The agent needs a target, principal and agent address to read the mandate.',
-        };
-      }
-      return { ok: false, status: 502, message: 'The agent service could not complete this request.' };
-    }
-
-    const parsed = schema.safeParse(await response.json());
-    if (!parsed.success) return { ok: false, status: 502, message: 'The agent returned an unexpected response.' };
-
-    return { ok: true, data: parsed.data };
-  } catch {
-    return { ok: false, status: 502, message: 'The agent service is currently unreachable.' };
+  if (!result.data.ok) {
+    return { ok: false, status: 502, message: 'The agent service could not complete this request.' };
   }
+  return parseAgentJson(result.data, schema);
 }
 
 export const readAgentHealth = () => readAgent('/health', healthSchema);

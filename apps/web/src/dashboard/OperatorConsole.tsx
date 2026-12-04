@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { IDetail } from './DashboardPanels';
 import { renderHourglass } from './hourglassArt';
 import { gsap, prefersReducedMotion, useGSAP } from './motion';
@@ -46,7 +46,13 @@ function commandOutput(command: string, snapshot: IConsoleSnapshot): readonly st
   }
 }
 
-export function OperatorConsole({ snapshot = previewSnapshot }: { snapshot?: IConsoleSnapshot | undefined }) {
+export function OperatorConsole({
+  snapshot = previewSnapshot,
+  timelineStatus,
+}: {
+  snapshot?: IConsoleSnapshot | undefined;
+  timelineStatus?: ReactNode;
+}) {
   const [input, setInput] = useState('');
   const [entries, setEntries] = useState<IConsoleEntry[]>([]);
   const root = useRef<HTMLDivElement>(null);
@@ -96,7 +102,7 @@ export function OperatorConsole({ snapshot = previewSnapshot }: { snapshot?: ICo
           <figure className={styles.glass}>
             <figcaption>Timeline</figcaption>
             <pre aria-hidden>{hourglass}</pre>
-            <span>No run loaded</span>
+            <span>{timelineStatus ?? 'No run loaded'}</span>
           </figure>
         </div>
         <fieldset className={styles.commands}>

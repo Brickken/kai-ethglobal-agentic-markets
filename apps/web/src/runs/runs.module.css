@@ -1,0 +1,139 @@
+.form,
+.history,
+.selected {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.form {
+  padding-top: 16px;
+}
+.form label {
+  font-weight: 700;
+}
+
+.form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid rgb(var(--rgb-line) / 0.4);
+  border-radius: 6px;
+  background: rgb(var(--rgb-deep) / 0.88);
+  color: var(--c-text);
+  font: inherit;
+}
+
+.form textarea::placeholder,
+.muted,
+.event time,
+.runEntry small {
+  color: var(--c-muted);
+}
+.form > button {
+  justify-self: start;
+}
+
+.controls,
+.eventHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.controls {
+  justify-content: flex-start;
+}
+.data,
+.error,
+.selected h3,
+.event p,
+.runEntry {
+  overflow-wrap: anywhere;
+}
+.error {
+  color: var(--c-amber);
+}
+.connection {
+  font-weight: 700;
+}
+.connection[data-connected='true'] {
+  color: var(--c-green);
+}
+
+.historyColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.runList,
+.events {
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.runList {
+  align-content: start;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.runEntry,
+.event {
+  border: 1px solid rgb(var(--rgb-line) / 0.24);
+  border-radius: 6px;
+  background: rgb(var(--rgb-deep) / 0.56);
+  color: var(--c-text);
+  padding: 8px 10px;
+}
+
+.runEntry {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.runEntry[aria-current='true'] {
+  border-color: var(--c-cyan);
+  background: rgb(var(--rgb-panel) / 0.64);
+}
+.selected h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.event time,
+.runEntry small {
+  font-size: 0.76rem;
+}
+.event p {
+  margin: 4px 0 0;
+}
+.event[data-tone='ok'] {
+  border-left: 3px solid var(--c-green);
+}
+.event[data-tone='pending'] {
+  border-left: 3px solid var(--c-amber);
+}
+.event[data-tone='bad'] {
+  border-left: 3px solid var(--c-red);
+}
+.event a {
+  color: var(--c-cyan);
+}
+
+@container (min-width: 650px) {
+  .historyColumns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
