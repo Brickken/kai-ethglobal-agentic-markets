@@ -11,8 +11,8 @@
     "start": "pnpm --filter @kai/agent start",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "contracts:build": "pnpm --filter @kai/contracts build",
-    "contracts:test": "pnpm --filter @kai/contracts test",
+    "contracts:build": "forge build --root contracts",
+    "contracts:test": "forge test --root contracts",
     "abi:export": "node scripts/export-abis.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
