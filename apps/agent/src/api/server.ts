@@ -9,6 +9,7 @@ import type { KaiEvent } from '@kai/shared';
 import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
 import { RunBusyError, RunPendingTransactionError, type RunManager, type RunRecord } from '../agent/runs.ts';
 import type { TreasuryTransferConfig } from '../agent/skills/treasuryTransfer.ts';
+import { collectDemoEvidence } from '../audit/evidence.ts';
 import type { HcsAuditService } from '../audit/hcs.ts';
 import type { MandateService, MandateView } from '../chain/mandate.ts';
 import type { TokenService } from '../chain/tokens.ts';
@@ -115,9 +116,13 @@ function extractOnchainTreasury(view: MandateView): Address | undefined {
 
 async function enrichMandateView(
   view: MandateView,
-  deps: Pick<AppDeps, 'tokens' | 'status'>,
+  deps: Pick<AppDeps, 'tokens' | 'status' | 'mandate'>,
 ): Promise<Record<string, unknown>> {
   const treasury = extractOnchainTreasury(view);
+  const chainTimestamp =
+    typeof deps.mandate?.getChainTimestamp === 'function'
+      ? await deps.mandate.getChainTimestamp().catch(() => undefined)
+      : undefined;
   const limits = await Promise.all(
     view.limits.map(async (limit) => {
       const remainingCumulativeValue =
@@ -183,6 +188,7 @@ async function enrichMandateView(
   return {
     ...view,
     limits,
+    ...(chainTimestamp !== undefined ? { chainTimestamp } : {}),
     ...(deps.status.executor ? { executor: deps.status.executor } : {}),
     ...(treasury ? { treasury } : {}),
     ...(token ? { token } : {}),
@@ -368,6 +374,15 @@ export function createApp(deps: AppDeps): Hono {
   app.get('/runs/:id', (c) => {
     const run = deps.runs?.get(c.req.param('id'));
     return run ? json(dashboardRun(run)) : json({ error: 'Run not found' }, 404);
+  });
+
+  app.get('/runs/:id/evidence', (c) => {
+    const runId = c.req.param('id');
+    const scoped = deps.bus.history({ runId });
+    if (!scoped.length && !deps.runs?.get(runId)) {
+      return json({ error: 'Run not found' }, 404);
+    }
+    return json(collectDemoEvidence(scoped, runId));
   });
 
   app.get('/mandate', async (c) => {

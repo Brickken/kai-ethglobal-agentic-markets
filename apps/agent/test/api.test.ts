@@ -394,6 +394,7 @@ describe('agent API', () => {
     const executor = getAddress('0x00000000000000000000000000000000000000c3');
     const transferAction = actionLabel(toFunctionSelector('transfer(address,uint256)'));
     const mandate = {
+      getChainTimestamp: vi.fn(async () => 1_765_000_000),
       getMandate: vi.fn(async () => ({
         exists: true,
         agent: getAddress(agent),
@@ -448,6 +449,7 @@ describe('agent API', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       exists: true,
+      chainTimestamp: 1_765_000_000,
       executor,
       treasury,
       token: {
@@ -522,5 +524,112 @@ describe('agent API', () => {
 
     const events = await (await app.request('/events', { headers: auth })).json();
     expect(events).toMatchObject([{ kind: 'audit_failed', error: 'HCS audit publication failed.' }]);
+  });
+
+  it('serves authenticated GET /runs/:id/evidence with judge verification checks', async () => {
+    const { app, bus } = setup({ run: async () => 'ok' });
+    const hashOk = `0x${'11'.repeat(32)}` as const;
+    const hashRevert = `0x${'22'.repeat(32)}` as const;
+    const token = getAddress('0x000000000000000000000000000000000006f89a');
+    const treasury = getAddress('0x000000000000000000000000000000000000dEaD');
+
+    expect((await app.request('/runs/missing/evidence', { headers: auth })).status).toBe(404);
+
+    bus.publish({ kind: 'run_started', runId: 'ev-1', chainId: 296, goal: 'Demo run', agent, principal });
+    bus.publish({
+      kind: 'tx_confirmed',
+      runId: 'ev-1',
+      chainId: 296,
+      hash: hashOk,
+      blockNumber: '10',
+      status: 'success',
+      token,
+      tokenSymbol: 'hDEMO',
+      tokenDecimals: 8,
+      recipient: treasury,
+      amount: '10000000000',
+      amountFormatted: '100',
+      perTransactionCap: '100000000000',
+      perTransactionCapFormatted: '1000',
+      treasuryBalance: '10000000000',
+      treasuryBalanceFormatted: '100',
+    });
+    bus.publish({
+      kind: 'tx_confirmed',
+      runId: 'ev-1',
+      chainId: 296,
+      hash: hashRevert,
+      blockNumber: '11',
+      status: 'reverted',
+      token,
+      tokenSymbol: 'hDEMO',
+      tokenDecimals: 8,
+      recipient: treasury,
+      amount: '150000000000',
+      amountFormatted: '1500',
+      perTransactionCap: '100000000000',
+      perTransactionCapFormatted: '1000',
+      treasuryBalance: '10000000000',
+      treasuryBalanceFormatted: '100',
+    });
+    bus.publish({
+      kind: 'tx_blocked',
+      runId: 'ev-1',
+      chainId: 296,
+      stage: 'onchain',
+      target: token,
+      action: '0xa9059cbb',
+      reason: 'OVER_TX_CAP',
+      reasonSource: 'onchain_revert_data',
+      hash: hashRevert,
+      token,
+      tokenSymbol: 'hDEMO',
+      tokenDecimals: 8,
+      recipient: treasury,
+      amount: '150000000000',
+      amountFormatted: '1500',
+      perTransactionCap: '100000000000',
+      perTransactionCapFormatted: '1000',
+      treasuryBalance: '10000000000',
+      treasuryBalanceFormatted: '100',
+    });
+    bus.publish({
+      kind: 'audit_published',
+      runId: 'ev-1',
+      chainId: 296,
+      auditKey: `tx:${hashOk}`,
+      sourceEventId: '2',
+      outcome: 'executed',
+      hash: hashOk,
+      topicId: '0.0.123456',
+      sequenceNumber: '1',
+    });
+    bus.publish({
+      kind: 'audit_published',
+      runId: 'ev-1',
+      chainId: 296,
+      auditKey: `tx:${hashRevert}`,
+      sourceEventId: '4',
+      outcome: 'reverted',
+      hash: hashRevert,
+      reason: 'OVER_TX_CAP',
+      reasonSource: 'onchain_revert_data',
+      topicId: '0.0.123456',
+      sequenceNumber: '2',
+    });
+
+    const response = await app.request('/runs/ev-1/evidence', { headers: auth });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      readyForSubmission: true,
+      runId: 'ev-1',
+      authorized: { hash: hashOk, hcs: { topicId: '0.0.123456', sequenceNumber: '1' } },
+      rejected: {
+        hash: hashRevert,
+        reason: 'OVER_TX_CAP',
+        reasonSource: 'onchain_revert_data',
+        hcs: { topicId: '0.0.123456', sequenceNumber: '2' },
+      },
+    });
   });
 });

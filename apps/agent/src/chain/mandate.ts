@@ -60,10 +60,16 @@ export class MandateService {
   private readonly contract;
 
   constructor(
-    publicClient: KaiPublicClient,
+    private readonly publicClient: KaiPublicClient,
     readonly registry: Address,
   ) {
     this.contract = getContract({ address: registry, abi: agentMandateAbi, client: publicClient });
+  }
+
+  /** Latest on-chain block timestamp in Unix seconds, for evaluating mandate validFrom / validUntil. */
+  async getChainTimestamp(): Promise<number> {
+    const block = await this.publicClient.getBlock();
+    return Number(block.timestamp);
   }
 
   async getMandate(key: MandateKey): Promise<MandateView> {
