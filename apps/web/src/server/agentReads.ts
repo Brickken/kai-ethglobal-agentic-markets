@@ -32,6 +32,7 @@ const mandateSchema = z.object({
   revoked: z.boolean(),
   agentFrozen: z.boolean(),
   principalFrozen: z.boolean(),
+  chainTimestamp: chainTimestampSchema.optional(),
   validFrom: chainTimestampSchema.optional(),
   validUntil: chainTimestampSchema.optional(),
   executor: addressSchema.optional(),

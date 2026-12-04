@@ -2,6 +2,7 @@ import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
 import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
+import { RunAudit } from '@/audit/RunAudit';
 import { MandateBuilder } from '@/mandates/MandateBuilder';
 import { treasuryTransferContext } from '@/skills/treasuryTransfer';
 import { RunControls } from '@/runs/RunControls';
@@ -95,10 +96,10 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
     );
   }
 
-  const [mandate, chainTimestamp] = await Promise.all([
-    loadMandate(health.data),
-    readChainTimestamp(health.data.chainId),
-  ]);
+  const mandate = await loadMandate(health.data);
+  const chainTimestamp = mandate?.ok
+    ? (mandate.data.chainTimestamp ?? (await readChainTimestamp(health.data.chainId)))
+    : undefined;
   const audit = health.data.hcs;
   const mandateRows = mandate?.ok ? describeMandate(mandate.data, chainTimestamp) : undefined;
   const targetLimit =
@@ -169,17 +170,20 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
             : undefined,
         }}
         audit={
-          audit?.enabled ? (
-            <Details
-              rows={[
-                { label: 'Status', value: 'Enabled' },
-                { label: 'Topic', value: audit.topicId ?? 'Unavailable', href: audit.topicExplorerUrl },
-                { label: 'Pending messages', value: audit.pendingCount?.toString() ?? 'Unavailable' },
-              ]}
-            />
-          ) : (
-            <p>HCS is disabled for this deployment.</p>
-          )
+          <>
+            {audit?.enabled ? (
+              <Details
+                rows={[
+                  { label: 'Status', value: 'Enabled' },
+                  { label: 'Topic', value: audit.topicId ?? 'Unavailable', href: audit.topicExplorerUrl },
+                  { label: 'Pending messages', value: audit.pendingCount?.toString() ?? 'Unavailable' },
+                ]}
+              />
+            ) : (
+              <p>HCS is disabled for this deployment.</p>
+            )}
+            <RunAudit chainId={chainId} />
+          </>
         }
       />
     </RunWorkspace>
