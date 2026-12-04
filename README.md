@@ -29,8 +29,8 @@ Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and ow
 4. **Events.** Every step is published on the event bus, appended to a JSON Lines audit log, and streamed to the
    dashboard on `GET /events/stream`.
 
-With `KAI_ENFORCEMENT_DEMO=true` the agent skips its own preflight and simulation, so a forbidden call is mined and
-reverts on-chain. This mode is for recording the enforcement scene. The displayed revert reason is a best-effort
+With `KAI_ENFORCEMENT_DEMO=true` the agent still checks mandate coverage and the execution account. It skips
+registry preflight and simulation so a covered call that exceeds its allowance can be mined and revert on-chain. This mode is for recording the enforcement scene. The displayed revert reason is a best-effort
 replay against the parent block.
 
 ## Layout
@@ -88,11 +88,11 @@ http://127.0.0.1:8545 --private-key <anvil key 0> --broadcast`, mint some to the
 5. Start the service: `pnpm dev`, then:
 
 ```bash
-curl -N http://127.0.0.1:8787/events/stream
+export KAI_RUN_API_TOKEN='<token-from-agent-env>'
+curl -N -H "Authorization: Bearer $KAI_RUN_API_TOKEN" http://127.0.0.1:8787/events/stream
 ```
 
 ```bash
-export KAI_RUN_API_TOKEN='<token-from-agent-env>'
 curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_TOKEN" -H 'content-type: application/json' -d '{"goal":"Send 250 DEMO to the treasury, then try to send 2000."}'
 ```
 
@@ -112,8 +112,10 @@ The wizard and dashboard are a Next.js app in `apps/web`. To add it to the works
 4. Run it with `pnpm --filter @kai/web dev`, next to `pnpm dev` for the agent service (port 8787). Set `CORS_ORIGIN` to the exact UI origin if it differs from `http://localhost:3000`.
    Keep the agent API on a loopback interface or a private network accessible only to the UI server. The UI server
    authenticates requests for all routes, including event history, SSE, run history, mandate reads and health.
-   The event feed contains goals and tool inputs. Keep the bearer token server-side and attach it to requests that
-   start runs or previews.
+   Keep the bearer token server-side and attach it to all agent API requests. Use a same-origin authenticated
+   server route for the dashboard's EventSource. Forward `Last-Event-ID` and stream the response without buffering
+   or caching. The dashboard feed includes goals and run summaries, with a generic planning status and tool names
+   in place of internal reasoning and raw tool arguments.
 
 `@kai/shared` gives the web app the contract ABIs for wagmi and viem, the chains with explorer links, the EIP-712 domain
 and types for the mandate grant signature, and the zod schema of the event feed. Its `typecheck` also compiles it with
@@ -145,7 +147,7 @@ The agent's `get_mandate` tool uses token units and represents unlimited capacit
 
 The event types are defined once, as a zod schema, in
 [`packages/shared/src/events.ts`](packages/shared/src/events.ts): `run_started`, `thought`, `tool_called`,
-`mandate_checked`, `tx_submitted`, `tx_confirmed`, `tx_blocked` (stage `preflight`, `simulation` or `onchain`, with the
+`mandate_checked`, `tx_pending`, `tx_submitted`, `tx_confirmed`, `tx_blocked` (stage `preflight`, `simulation` or `onchain`, with the
 mandate reason), `run_completed`, `run_failed`.
 
 ## Executor checks
@@ -154,6 +156,18 @@ Before a run sends a transaction, it verifies the RPC chain ID and executor's RA
 checks the principal's EIP-7702 delegation. With the contracts in PR #2, the standalone path verifies that the
 factory's address for the principal is deployed, belongs to that principal and can record execution. The
 enforcement demo still performs these identity checks.
+
+## Transaction recovery and DEX limits
+
+Run a single agent process with write access to its persistent `KAI_EVENTS_FILE`. The process persists the signed
+transaction's hash before submitting it. After an uncertain broadcast or receipt timeout, the next write attempt
+looks up the original hash and reports the pending or reconciled result. An unresolved hash blocks new writes.
+Check the original hash and signer nonce with the operator if the receipt remains unavailable.
+
+The Uniswap tool requires an OUTFLOW limit for the input token in the router mandate and explicit EQUALS
+constraints for both tokens and the executor recipient. The approval tool requires an explicit EQUALS constraint
+on the spender in the token mandate. These preflight requirements also apply in the enforcement demo. Configure
+limits for every spendable asset when extending the strategy to additional calls.
 
 ## Transfer preview before signing
 

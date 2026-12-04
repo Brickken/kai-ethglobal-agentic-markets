@@ -65,7 +65,7 @@ export interface KaiConfig {
   model: string;
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   maxIterations: number;
-  /** Skip the preflight and simulation so a blocked call is mined and reverts on-chain (demo of on-chain enforcement). */
+  /** Keep coverage checks and skip registry preflight and simulation for the on-chain enforcement demo. */
   enforcementDemo: boolean;
   bootstrapRateLimitDemo: boolean;
   uniswapV3SwapRouter: Hex | undefined;
