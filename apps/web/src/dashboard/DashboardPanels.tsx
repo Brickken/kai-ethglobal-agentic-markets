@@ -59,7 +59,7 @@ export function DashboardPanels({
             <button type="button" className={styles.button} disabled>
               Run once
             </button>
-            <p>Run controls will be available when agent execution is connected.</p>
+            <p>Run submission is unavailable in this dashboard build.</p>
           </div>
         </Panel>
         <Panel id="overview" title="Overview">
