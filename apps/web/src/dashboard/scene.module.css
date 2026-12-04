@@ -1,3 +1,4 @@
+/* Theme palettes and parallax scenery, adapted from timeline-sim-next. */
 .desktop {
   /* HOLO GRID (default). Colors as RGB triplets so every rule can pick its own alpha: rgb(var(--rgb-x) / a). */
   --rgb-accent: 111 231 255;
@@ -31,7 +32,7 @@
   --title-font: var(--font);
   --title-style: normal;
   --title-fill: var(--c-text);
-  /* NEON-style scenery (sky, sun, floor grid, palms). Only shown in the GTA-style themes. */
+  /* Scenery for the Neon Coast and Dojo themes. */
   --sky: linear-gradient(180deg, #0e0418 0%, #2a0838 38%, #7a1a5e 58%, #ff6a4a 70%, #2a0838 71%, #0e0418 100%);
   --sun-fill: linear-gradient(180deg, #ffe36e 0%, #ff9a3c 45%, #ff3f8e 80%);
   --sun-glow: 0 0 80px rgb(255 120 80 / 0.55), 0 0 200px rgb(255 60 170 / 0.35);
@@ -77,8 +78,8 @@
   --title-style: italic;
   --title-fill: linear-gradient(90deg, #ffd166, #ff7a59 40%, #ff4fd8);
 }
-/* COBRA KAI: the NEON COAST (GTA-style) shapes in dojo colors: black, cobra yellow, fang red, white. */
-.desktop[data-theme='cobra'] {
+/* Dojo uses the same scene with a black, gold and red palette. */
+.desktop[data-theme='dojo'] {
   --rgb-accent: 255 222 0;
   --rgb-line: 255 236 120;
   --rgb-phos: 255 230 90;
@@ -190,11 +191,11 @@
   inset: 0;
 }
 [data-theme='neon'] .scenery,
-[data-theme='cobra'] .scenery {
+[data-theme='dojo'] .scenery {
   display: block;
 }
 [data-theme='neon'] .layerGrid,
-[data-theme='cobra'] .layerGrid {
+[data-theme='dojo'] .layerGrid {
   opacity: 0.35;
 }
 .sky {
@@ -267,22 +268,10 @@
   mix-blend-mode: screen;
 }
 
-/* COBRA KAI emblem: rises in front of the sun, behind the windows. */
-.cobra {
-  position: absolute;
-  left: 50%;
-  bottom: 12%;
-  width: min(62vh, 52vw);
-  aspect-ratio: 784 / 900;
-  margin-left: calc(min(62vh, 52vw) / -2);
-  background: center / contain no-repeat;
-  opacity: 0.5;
-  filter: drop-shadow(0 0 40px rgb(255 213 0 / 0.35)) drop-shadow(0 0 120px rgb(232 64 28 / 0.25));
-}
-/* COBRA KAI agents stand a bit further in than the palms, so their guard and punch stay on screen. */
-[data-theme='cobra'] .palmLeft {
+/* Inset the dojo robots so their silhouettes stay on screen. */
+[data-theme='dojo'] .palmLeft {
   left: 7%;
 }
-[data-theme='cobra'] .palmRight {
+[data-theme='dojo'] .palmRight {
   right: 6%;
 }

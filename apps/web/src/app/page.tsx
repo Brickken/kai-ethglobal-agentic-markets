@@ -1,5 +1,5 @@
-import { DashboardPanels, Details } from '../dashboard/DashboardPanels';
-import { DashboardShell } from '../dashboard/DashboardShell';
+import { DashboardPanels, Details } from '@/dashboard/DashboardPanels';
+import { DashboardShell } from '@/dashboard/DashboardShell';
 
 export default function Home() {
   return (

@@ -8,10 +8,12 @@ const STORAGE_KEY = 'kai.theme.v1';
 
 function readTheme(): TThemeId {
   const queryTheme = new URLSearchParams(location.search).get('theme');
+  if (queryTheme === 'cobra') return 'dojo';
   if (isThemeId(queryTheme)) return queryTheme;
 
   try {
     const savedTheme = localStorage.getItem(STORAGE_KEY);
+    if (savedTheme === 'cobra') return 'dojo';
     return isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME;
   } catch {
     return DEFAULT_THEME;

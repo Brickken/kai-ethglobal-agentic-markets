@@ -18,7 +18,7 @@ const sections = [
 export function DashboardShell({ children, account }: { children: ReactNode; account?: ReactNode }) {
   const wipe = useRef<HTMLDivElement>(null);
   const { theme, cycle } = useTheme(wipe);
-  const [isStacked, setIsStacked] = useState(true);
+  const [isStacked, setIsStacked] = useState<boolean>();
   const currentTheme = themeOf(theme);
 
   useEffect(() => {

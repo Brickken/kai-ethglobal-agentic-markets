@@ -29,6 +29,8 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 | 2026-12-04 | Run admission              | Codex added a shared pending-transaction guard for manual and scheduled starts, reused receipt recovery, and tested blocking, recovery, and concurrent start attempts.                                                                                                                                                                   | Pending team review |
 | 2026-12-04 | Interval trigger           | Codex added opt-in interval runs over the existing admission guard and tested contention with Run once, pending receipts, and shutdown.                                                                                                                                                                                                  | Pending team review |
 
+| 2026-12-04 | Kai dashboard UI | Codex adapted the theme definitions, theme switcher, parallax backdrop, scene styles, and hourglass art from the pre-existing internal `timeline-sim-next` prototype. The Kai dashboard shell and read-only console were added in this repository. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

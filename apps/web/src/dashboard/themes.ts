@@ -1,8 +1,8 @@
-// Visual themes for the Kairos desktop. Pure data; CSS variables per theme live in desktop.module.css.
+// Theme identifiers. The palettes are defined in scene.module.css.
 export const THEMES = [
   { id: 'holo', label: 'HOLO GRID', icon: '◈' },
   { id: 'neon', label: 'NEON COAST', icon: '☀' },
-  { id: 'cobra', label: 'COBRA KAI', icon: '🐍' },
+  { id: 'dojo', label: 'DOJO', icon: '◈' },
 ] as const;
 
 export type TThemeId = (typeof THEMES)[number]['id'];

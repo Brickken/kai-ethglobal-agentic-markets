@@ -167,8 +167,9 @@ payments for data, Aave.
 - [ ] Verify live Hedera Testnet receipts (one executed and one blocked `execute` call through the principal's
       `StandaloneExecutor`) with a funded Testnet account.
 - [ ] Default AI execution mode: Kai's built-in Claude runner (PR #1) or bring-your-own-AI via MCP + OAuth?
-- [ ] Pre-existing code disclosure: how to bring in `timeline-sim-next` pieces (forecasting / wizard step 4b) while
-      complying with ETHGlobal's "written during the event" rule.
+- [ ] Confirm the submission track and eligibility for the disclosed pre-existing `timeline-sim-next` visual code. The reuse is
+      listed in [AI_USAGE.md](AI_USAGE.md). Keep reused material out of a From Scratch submission unless the organizers explicitly
+      approve its use under the [event rules](https://ethglobal.com/rules).
 - [ ] Single RAMS source of truth: `ethereum/ERCs` reference or `Brickken/standards`?
 - [ ] Does the Uniswap prize require the Trading API? It routes through the Universal Router, whose calldata the
       mandate constraints cannot read. SwapRouter02 `exactInputSingle` works with constraints.
