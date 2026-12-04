@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAddress, parseUnits, type Address, type Hex } from 'viem';
+import { getAddress, maxUint256, parseUnits, type Address, type Hex } from 'viem';
+import { NO_MANDATE_EXPIRY } from '@kai/shared';
 import { createKaiTools } from '../src/agent/tools.ts';
 import type { ExecutionService } from '../src/chain/execution.ts';
-import type { MandateService } from '../src/chain/mandate.ts';
+import type { MandateService, MandateView } from '../src/chain/mandate.ts';
 import type { TokenService } from '../src/chain/tokens.ts';
 import { EventBus } from '../src/events/bus.ts';
 
@@ -13,7 +14,7 @@ const USDC = getAddress('0x1111111111111111111111111111111111111111');
 const TBILL = getAddress('0x2222222222222222222222222222222222222222');
 const TREASURY = getAddress('0x000000000000000000000000000000000000dEaD');
 
-function makeTools() {
+function makeTools(view?: MandateView) {
   const execute = vi.fn(async () => ({
     status: 'executed' as const,
     hash: `0x${'11'.repeat(32)}` as Hex,
@@ -27,6 +28,7 @@ function makeTools() {
       if (input.toLowerCase() === 'ktbill') return TBILL;
       return getAddress(input.toLowerCase());
     },
+    info: async () => ({ symbol: 'kUSDC', decimals: 6 }),
     toBaseUnits: async (_token: Address, amount: string) => parseUnits(amount, 6),
   } as unknown as TokenService;
 
@@ -36,7 +38,12 @@ function makeTools() {
       agent: AGENT,
       principal: PRINCIPAL,
       executor: PRINCIPAL,
-      mandate: {} as MandateService,
+      mandate: {
+        getMandate: async () => {
+          if (!view) throw new Error('Missing mandate fixture.');
+          return view;
+        },
+      } as unknown as MandateService,
       execution: { execute } as unknown as ExecutionService,
       tokens,
       bus: new EventBus(),
@@ -53,6 +60,41 @@ function makeTools() {
 }
 
 describe('createKaiTools validation', () => {
+  it('formats a perpetual mandate and unlimited caps as null', async () => {
+    const { byName } = makeTools({
+      exists: true,
+      agent: AGENT,
+      principal: PRINCIPAL,
+      target: USDC,
+      validFrom: 1,
+      validUntil: NO_MANDATE_EXPIRY,
+      revoked: false,
+      agentFrozen: false,
+      principalFrozen: false,
+      actions: [],
+      limits: [
+        {
+          asset: USDC,
+          direction: 'OUTFLOW',
+          maxTransactionValue: maxUint256,
+          maxCumulativeValue: maxUint256,
+          cumulativeUsed: 0n,
+          capacity: maxUint256,
+          available: 0n,
+          refillAmount: 0n,
+          refillPeriod: 0,
+        },
+      ],
+    });
+    const output = await byName('get_mandate').run({ target: USDC });
+    expect(typeof output).toBe('string');
+    expect(JSON.parse(String(output))).toMatchObject({
+      validUntil: null,
+      validUntilIso: null,
+      limits: [{ maxPerTransaction: null, maxCumulative: null, capacity: null, available: null }],
+    });
+  });
+
   it('rejects zero amounts in transfer_token and swap_exact_input while allowing zero in approve_token', async () => {
     const { byName, execute } = makeTools();
     const transfer = byName('transfer_token');

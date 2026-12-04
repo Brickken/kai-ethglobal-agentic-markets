@@ -1,8 +1,14 @@
 import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
-import { formatUnits, getAddress, isAddress, type Address } from 'viem';
+import { formatUnits, getAddress, isAddress, maxUint256, type Address } from 'viem';
 import { z } from 'zod';
-import { mandateReasonDescriptions, mandateReasons, UNLIMITED_CAPACITY, type MandateReason } from '@kai/shared';
+import {
+  mandateReasonDescriptions,
+  mandateReasons,
+  NO_MANDATE_EXPIRY,
+  UNLIMITED_CAPACITY,
+  type MandateReason,
+} from '@kai/shared';
 import { prepareApprove, prepareTransfer } from '../actions/erc20.ts';
 import type { PreparedCall } from '../actions/types.ts';
 import { prepareExactInputSingle } from '../actions/uniswapV3.ts';
@@ -101,8 +107,8 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
             return {
               asset: `${info.symbol} (${limit.asset})`,
               direction: limit.direction,
-              maxPerTransaction: units(limit.maxTransactionValue),
-              maxCumulative: units(limit.maxCumulativeValue),
+              maxPerTransaction: limit.maxTransactionValue === maxUint256 ? null : units(limit.maxTransactionValue),
+              maxCumulative: limit.maxCumulativeValue === maxUint256 ? null : units(limit.maxCumulativeValue),
               usedSoFar: units(limit.cumulativeUsed),
               capacity: unlimited ? null : units(limit.capacity),
               available: unlimited ? null : units(limit.available),
@@ -111,7 +117,10 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
             };
           }),
         );
-        return toJson({ ...view, limits, validUntilIso: new Date(view.validUntil * 1000).toISOString() });
+        const validUntil = view.validUntil === NO_MANDATE_EXPIRY ? null : view.validUntil;
+        const expiry = validUntil === null ? null : new Date(validUntil * 1000);
+        const validUntilIso = expiry && Number.isFinite(expiry.getTime()) ? expiry.toISOString() : null;
+        return toJson({ ...view, limits, validUntil, validUntilIso });
       }),
     }),
     betaZodTool({

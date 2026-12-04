@@ -55,6 +55,9 @@ export const Check = { EQUALS: 0, NOT_EQUALS: 1, AT_MOST: 2, AT_LEAST: 3 } as co
 /** No rate limit: the reference registry skips the rate-limit check when capacity is type(uint256).max. */
 export const UNLIMITED_CAPACITY = maxUint256;
 
+/** The maximum uint48 timestamp represents a mandate without expiry in the UI. */
+export const NO_MANDATE_EXPIRY = 2 ** 48 - 1;
+
 /**
  * The action label the reference executor uses: the 4-byte selector left-aligned in a bytes32,
  * as Solidity's bytes32(bytes4(data[:4])).
