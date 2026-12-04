@@ -50,7 +50,8 @@ export function MandateBuilder({ connection, treasury }: { connection: MandateCo
   }
 
   async function grant() {
-    if (!inspection || !review || busy || hash) return;
+    if (!inspection || !review) return;
+    if (busy || hash) return;
     setBusy(true);
     setError('');
     try {
