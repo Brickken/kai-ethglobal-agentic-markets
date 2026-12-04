@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditEvents, evidenceIsCorrelated, type RunEvidence } from '@/audit/evidence';
+import { auditEvents, hasCorrelatedDemoEvidence, type RunEvidence } from '@/audit/evidence';
 import { runEventSchema } from '@/runs/contracts';
 
 const okHash = `0x${'11'.repeat(32)}` as const;
@@ -82,20 +82,20 @@ const parse = (input: unknown[]) => input.map((event) => runEventSchema.parse({ 
 
 describe('run evidence correlation', () => {
   it('correlates receipts and HCS messages on the same chain, run and hashes', () => {
-    expect(evidenceIsCorrelated(report, parse(events), 296)).toBe(true);
-    expect(evidenceIsCorrelated(report, parse(events), 31337)).toBe(false);
+    expect(hasCorrelatedDemoEvidence(report, parse(events), 296)).toBe(true);
+    expect(hasCorrelatedDemoEvidence(report, parse(events), 31337)).toBe(false);
   });
 
   it('rejects a receipt for a different hash, even if the server marks the report ready', () => {
     const unrelated = { ...revert, hash: `0x${'33'.repeat(32)}` };
-    expect(evidenceIsCorrelated(report, parse([success, unrelated, blocked, firstMessage, secondMessage]), 296)).toBe(
-      false,
-    );
+    expect(
+      hasCorrelatedDemoEvidence(report, parse([success, unrelated, blocked, firstMessage, secondMessage]), 296),
+    ).toBe(false);
   });
 
   it('requires a published HCS outcome for the matching transaction', () => {
     const wrongOutcome = { ...secondMessage, outcome: 'blocked' };
-    expect(evidenceIsCorrelated(report, parse([success, revert, blocked, firstMessage, wrongOutcome]), 296)).toBe(
+    expect(hasCorrelatedDemoEvidence(report, parse([success, revert, blocked, firstMessage, wrongOutcome]), 296)).toBe(
       false,
     );
     expect(auditEvents(parse([...events, { ...secondMessage, id: '6' }])).map((event) => event.id)).toEqual(['4', '6']);
