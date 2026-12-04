@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 import type { EventBus } from '../events/bus.ts';
 import { errorMessage } from '../json.ts';
 import type { Logger } from '../logger.ts';
@@ -20,8 +20,18 @@ export interface RunRecord {
 }
 
 export class RunBusyError extends Error {
-  constructor(readonly activeRunId: string) {
-    super(`Run ${activeRunId} is still in progress. The agent runs one goal at a time.`);
+  constructor(readonly activeRunId?: string) {
+    super(
+      activeRunId
+        ? `Run ${activeRunId} is still in progress. The agent runs one goal at a time.`
+        : 'Another run is starting.',
+    );
+  }
+}
+
+export class RunPendingTransactionError extends Error {
+  constructor(readonly hash: Hex) {
+    super('A transaction is still pending. Wait for its receipt before starting another run.');
   }
 }
 
@@ -32,10 +42,12 @@ export class RunBusyError extends Error {
 export class RunManager {
   private readonly runs = new Map<string, RunRecord>();
   private active: string | undefined;
+  private starting = false;
 
   constructor(
     private readonly deps: {
       runner: GoalRunner;
+      reconcilePending: () => Promise<void>;
       bus: EventBus;
       logger: Logger;
       identity: { agent: Address; principal: Address; chainId: number };
@@ -75,18 +87,30 @@ export class RunManager {
     }
   }
 
-  start(goal: string): RunRecord {
-    if (this.active) {
+  /** Shared admission point for manual and scheduled runs. */
+  async start(goal: string): Promise<RunRecord> {
+    if (this.active || this.starting) {
       throw new RunBusyError(this.active);
     }
-    const id = randomUUID();
-    const record: RunRecord = { id, goal, status: 'running', startedAt: new Date().toISOString() };
-    this.runs.set(id, record);
-    this.active = id;
-    const { agent, principal, chainId } = this.deps.identity;
-    this.deps.bus.publish({ kind: 'run_started', runId: id, chainId, goal, agent, principal });
-    void this.drive(record);
-    return record;
+    this.starting = true;
+    try {
+      const { agent, principal, chainId } = this.deps.identity;
+      if (this.deps.bus.pendingTransaction(chainId)) {
+        await this.deps.reconcilePending();
+        const unresolved = this.deps.bus.pendingTransaction(chainId);
+        if (unresolved) throw new RunPendingTransactionError(unresolved.hash);
+      }
+
+      const id = randomUUID();
+      const record: RunRecord = { id, goal, status: 'running', startedAt: new Date().toISOString() };
+      this.deps.bus.publish({ kind: 'run_started', runId: id, chainId, goal, agent, principal });
+      this.runs.set(id, record);
+      this.active = id;
+      void this.drive(record);
+      return record;
+    } finally {
+      this.starting = false;
+    }
   }
 
   /** Resolves when the run finishes. For tests and scripts. */

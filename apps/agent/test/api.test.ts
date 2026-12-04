@@ -26,6 +26,7 @@ function setup(runner: GoalRunner, replayTransfers?: AppDeps['replayTransfers'],
   const bus = new EventBus();
   const runs = new RunManager({
     runner,
+    reconcilePending: async () => {},
     bus,
     logger: createLogger('silent'),
     identity: { agent, principal, chainId: 31337 },
@@ -173,6 +174,20 @@ describe('agent API', () => {
     expect((await app.request('/simulations/transfers', request)).status).toBe(200);
   });
 
+  it('returns the original transaction hash with 409 and starts no goal while the receipt is pending', async () => {
+    const run = vi.fn(async () => 'done');
+    const { app, bus, runs } = setup({ run });
+    const hash = `0x${'ab'.repeat(32)}` as const;
+    bus.publish({ kind: 'tx_pending', chainId: 31337, hash, target: principal, action: '0x01' });
+
+    const response = await app.request('/runs', post('Run once'));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'TRANSACTION_PENDING', txHash: hash });
+    expect(runs.list()).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('starts a run, rejects a second one while busy, and records the lifecycle events', async () => {
     let release: (summary: string) => void = () => {};
     const { app, bus, runs } = setup({ run: () => new Promise((resolve) => (release = resolve)) });
@@ -293,6 +308,7 @@ describe('agent API', () => {
 
     const runs = new RunManager({
       runner: { run: async () => 'fresh' },
+      reconcilePending: async () => {},
       bus,
       logger: createLogger('silent'),
       identity: { agent, principal, chainId: 31337 },

@@ -53,6 +53,19 @@ export class ExecutionService {
     }
   }
 
+  /** Checks the original receipt without starting or broadcasting a new action. */
+  async reconcilePending(): Promise<void> {
+    if (this.busy) return;
+    const pending = this.deps.bus.pendingTransaction(this.deps.chain.chainId);
+    if (!pending) return;
+    this.busy = true;
+    try {
+      await this.reconcile(pending);
+    } finally {
+      this.busy = false;
+    }
+  }
+
   private async executeNew(call: PreparedCall, context: ExecutionContext): Promise<ExecutionResult> {
     const { chain, mandate, bus, enforcementDemo } = this.deps;
     const { agent, walletClient, publicClient, chainId } = chain;

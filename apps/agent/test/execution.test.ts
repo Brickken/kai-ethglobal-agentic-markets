@@ -3,6 +3,7 @@ import { ContractFunctionRevertedError, encodeErrorResult, getAddress, keccak256
 import { privateKeyToAccount } from 'viem/accounts';
 import { agentMandateAbi, standaloneExecutorAbi } from '@kai/shared';
 import type { PreparedCall } from '../src/actions/types.ts';
+import { RunManager } from '../src/agent/runs.ts';
 import type { ChainContext } from '../src/chain/clients.ts';
 import { ExecutionService } from '../src/chain/execution.ts';
 import type { MandateService } from '../src/chain/mandate.ts';
@@ -145,6 +146,31 @@ describe('ExecutionService', () => {
     expect(restarted.sendRawTransaction).not.toHaveBeenCalled();
     expect(restarted.bus.history({ runId: 'original' }).at(-1)).toMatchObject({ kind: 'tx_confirmed', hash: TX_HASH });
     expect(restarted.bus.pendingTransaction(296)).toBeUndefined();
+  });
+
+  it('reconciles an outstanding receipt at run admission without submitting another transaction', async () => {
+    const { service, bus, sendRawTransaction, getTransactionReceipt } = makeHarness();
+    bus.publish({ kind: 'tx_pending', chainId: 296, runId: 'original', hash: TX_HASH, target: TARGET, action: '0x01' });
+    const run = vi.fn(async () => 'done');
+    const runs = new RunManager({
+      runner: { run },
+      bus,
+      reconcilePending: () => service.reconcilePending(),
+      logger: createLogger('silent'),
+      identity: { agent: AGENT.address, principal: PRINCIPAL, chainId: 296 },
+    });
+
+    const admitted = await runs.start('Run once');
+
+    expect(getTransactionReceipt).toHaveBeenCalledWith({ hash: TX_HASH });
+    expect(sendRawTransaction).not.toHaveBeenCalled();
+    expect(
+      bus
+        .history()
+        .map((event) => event.kind)
+        .slice(0, 3),
+    ).toEqual(['tx_pending', 'tx_confirmed', 'run_started']);
+    await expect(runs.wait(admitted.id)).resolves.toMatchObject({ status: 'completed' });
   });
 
   it('refuses to broadcast if the pending hash cannot be persisted', async () => {

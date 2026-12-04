@@ -87,6 +87,7 @@ if (deployment && mandate && chain.agent && config.principalAddress && config.ru
   });
   runs = new RunManager({
     runner,
+    reconcilePending: () => execution.reconcilePending(),
     bus,
     logger,
     identity: { agent: chain.agent.address, principal, chainId: config.chainId },

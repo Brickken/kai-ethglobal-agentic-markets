@@ -7,7 +7,7 @@ import { getAddress, isAddress, type Address } from 'viem';
 import { z } from 'zod';
 import type { KaiEvent } from '@kai/shared';
 import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
-import { RunBusyError, type RunManager, type RunRecord } from '../agent/runs.ts';
+import { RunBusyError, RunPendingTransactionError, type RunManager, type RunRecord } from '../agent/runs.ts';
 import type { MandateService } from '../chain/mandate.ts';
 import type { EventBus } from '../events/bus.ts';
 import { toJson } from '../json.ts';
@@ -195,10 +195,13 @@ export function createApp(deps: AppDeps): Hono {
       return json({ error: z.prettifyError(body.error) }, 400);
     }
     try {
-      return json(deps.runs.start(body.data.goal), 202);
+      return json(await deps.runs.start(body.data.goal), 202);
     } catch (error) {
       if (error instanceof RunBusyError) {
         return json({ error: error.message, activeRunId: error.activeRunId }, 409);
+      }
+      if (error instanceof RunPendingTransactionError) {
+        return json({ code: 'TRANSACTION_PENDING', error: error.message, txHash: error.hash }, 409);
       }
       throw error;
     }
