@@ -140,13 +140,20 @@ The event types are defined once, as a zod schema, in
 `mandate_checked`, `tx_submitted`, `tx_confirmed`, `tx_blocked` (stage `preflight`, `simulation` or `onchain`, with the
 mandate reason), `run_completed`, `run_failed`.
 
+## Executor checks
+
+Before a run sends a transaction, it verifies the RPC chain ID and executor's RAMS registry. On Ethereum it
+checks the principal's EIP-7702 delegation. With the contracts in PR #2, the standalone path verifies that the
+factory's address for the principal is deployed, belongs to that principal and can record execution. The
+enforcement demo still performs these identity checks.
+
 ## Transfer preview before signing
 
 The wizard collects a goal and draft limits, previews the planned transfers, then asks the principal to sign.
 Call `POST /simulations/transfers` from the UI server with the same bearer token used for `POST /runs`.
 Forge must be on the agent service's `PATH`. The endpoint returns `503` until the checkout includes the RAMS
 contracts from PR #2. The preview uses its own local fixture and can run without a deployment, agent key, or model
-API key.
+API key. The adapter supplies the `kai_preview` alias when a fork URL is configured.
 
 Send a goal and the concrete transfer intents the UI wants to replay. Amounts are decimal strings in token base
 units. The preview supports up to 30 chronological transfers over 30 days. Use `null` for an unlimited cap or bucket.
