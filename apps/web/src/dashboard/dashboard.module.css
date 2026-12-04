@@ -75,20 +75,16 @@
   cursor: not-allowed;
 }
 
-.button:focus-visible,
-.nav a:focus-visible {
+.button:focus-visible {
   outline-color: var(--c-cyan);
 }
 
 .workspace {
   position: relative;
   z-index: 1;
-  width: min(100% - 32px, 1320px);
+  width: min(100% - 32px, 1640px);
   margin: 0 auto;
-  padding-block: 36px 64px;
-  display: grid;
-  grid-template-columns: minmax(137px, 180px) minmax(0, 1fr);
-  gap: clamp(16px, 3vw, 38px);
+  padding-block: clamp(16px, 2vw, 28px) 32px;
 }
 
 .content {
@@ -97,7 +93,6 @@
 
 .centered {
   width: min(100% - 32px, 480px);
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .signIn {
@@ -119,65 +114,12 @@
   overflow-wrap: anywhere;
 }
 
-.nav {
-  display: flex;
-  flex-direction: column;
-  align-self: start;
-  gap: 4px;
-  padding: 10px;
-  border: 1px solid rgb(var(--rgb-line) / 0.3);
-  border-radius: 12px;
-  background: rgb(var(--rgb-deep) / 0.94);
-}
-
-.nav a {
-  border-radius: 7px;
-  padding: 8px 10px;
-  color: var(--c-text);
-  font-size: 0.88rem;
-  text-decoration: none;
-}
-
-.nav a:hover {
-  background: rgb(var(--rgb-accent) / 0.14);
-}
-
 .title {
   margin: 0 0 18px;
   font-family: var(--title-font);
   font-style: var(--title-style);
   font-size: clamp(1.45rem, 3.5vw, 2.45rem);
   line-height: 1.15;
-}
-
-.grid {
-  display: grid;
-  align-items: start;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas:
-    'terminal terminal'
-    'overview mandate'
-    'history audit';
-  gap: 16px;
-}
-
-.grid > [id='run'] {
-  grid-area: terminal;
-  container-type: inline-size;
-  background: linear-gradient(180deg, var(--bezel-1), var(--bezel-2));
-}
-.grid > [id='overview'] {
-  grid-area: overview;
-}
-.grid > [id='mandate'] {
-  grid-area: mandate;
-}
-.grid > [id='history'] {
-  grid-area: history;
-  container-type: inline-size;
-}
-.grid > [id='audit'] {
-  grid-area: audit;
 }
 
 .panel {
@@ -277,41 +219,14 @@
   border-radius: 4px 14px 4px 14px;
 }
 
-@media (min-width: 1280px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-areas:
-      'overview terminal mandate'
-      'history history audit';
-  }
+@container (max-width: 360px) {
   .row {
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
+
   .row dd {
     text-align: left;
-  }
-}
-
-@media (max-width: 899px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    padding-top: 20px;
-  }
-  .nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 619px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'terminal' 'overview' 'mandate' 'history' 'audit';
-  }
-  .panelBody,
-  .panelTitle {
-    padding-inline: 12px;
   }
 }
 

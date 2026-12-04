@@ -1,0 +1,166 @@
+.stage {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.stage[data-floating='true'] {
+  position: relative;
+  display: block;
+  height: max(750px, calc(100dvh - 180px));
+  overflow: clip;
+  isolation: isolate;
+}
+
+.window {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.window[hidden] {
+  display: none;
+}
+
+.stage[data-floating='true'] .window {
+  position: absolute;
+}
+
+.stage[data-floating='true'] .titleBar {
+  cursor: grab;
+  touch-action: none;
+}
+
+.stage[data-floating='true'] .titleBar:active {
+  cursor: grabbing;
+}
+
+.window:focus-within {
+  border-color: var(--c-cyan);
+}
+
+.titleBar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(var(--rgb-line) / 0.26);
+  background: rgb(var(--rgb-deep) / 0.3);
+}
+
+.window[data-collapsed='true'] .titleBar {
+  border-bottom-color: transparent;
+}
+
+.titleBar:focus-visible {
+  outline-offset: -3px;
+  outline-color: var(--c-cyan);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--c-text);
+  font-family: var(--title-font);
+  font-size: clamp(0.92rem, 1.3vw, 1.2rem);
+  font-style: var(--title-style);
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+
+:global([data-theme='neon']) .title,
+:global([data-theme='dojo']) .title {
+  background: var(--title-fill);
+  background-clip: text;
+  color: transparent;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+:global([data-theme='neon']) .window .titleBar,
+:global([data-theme='dojo']) .window .titleBar {
+  background-image: repeating-linear-gradient(180deg, transparent 0 3px, rgb(var(--rgb-line) / 0.055) 3px 4px);
+}
+
+.control,
+.dockButton {
+  color: var(--c-text);
+  border: 1px solid rgb(var(--rgb-accent) / 0.4);
+  background: rgb(var(--rgb-panel) / 0.8);
+  cursor: pointer;
+}
+
+.control {
+  flex: 0 0 33px;
+  height: 33px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.control:hover,
+.dockButton:hover {
+  border-color: var(--c-cyan);
+  background: rgb(var(--rgb-accent) / 0.15);
+}
+
+.body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--c-cyan-dim) transparent;
+}
+
+.window[data-collapsed='true'] .body {
+  display: none;
+}
+
+.window[id='run'] {
+  background: linear-gradient(180deg, var(--bezel-1), var(--bezel-2));
+}
+
+.dock {
+  position: sticky;
+  bottom: 8px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px auto 0;
+  padding: 8px;
+  border: 1px solid rgb(var(--rgb-accent) / 0.34);
+  border-radius: 18px;
+  background: rgb(var(--rgb-deep) / 0.95);
+  box-shadow: 0 6px 26px rgb(var(--rgb-accent) / 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.dockButton {
+  min-height: 40px;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.dockButton span {
+  color: var(--c-cyan);
+}
+
+@media (min-width: 720px) and (max-width: 1071px) {
+  .stage[data-floating='false'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stage[data-floating='false'] .window[id='run'],
+  .stage[data-floating='false'] .window[id='history'] {
+    grid-column: 1 / -1;
+  }
+}

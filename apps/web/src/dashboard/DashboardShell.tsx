@@ -7,22 +7,14 @@ import { useTheme } from './useTheme';
 import scene from './scene.module.css';
 import styles from './dashboard.module.css';
 
-const sections = [
-  ['run', 'Terminal'],
-  ['overview', 'Overview'],
-  ['mandate', 'Mandate'],
-  ['history', 'History'],
-  ['audit', 'Audit'],
-] as const;
-
 export function DashboardShell({
   children,
   account,
-  showNavigation = true,
+  wide = true,
 }: {
   children: ReactNode;
   account?: ReactNode;
-  showNavigation?: boolean;
+  wide?: boolean;
 }) {
   const wipe = useRef<HTMLDivElement>(null);
   const { theme, cycle } = useTheme(wipe);
@@ -58,16 +50,7 @@ export function DashboardShell({
           {account}
         </div>
       </header>
-      <div className={`${styles.workspace} ${showNavigation ? '' : styles.centered}`}>
-        {showNavigation && (
-          <nav className={styles.nav} aria-label="Dashboard sections">
-            {sections.map(([id, label]) => (
-              <a href={`#${id}`} key={id}>
-                {label}
-              </a>
-            ))}
-          </nav>
-        )}
+      <div className={`${styles.workspace} ${wide ? '' : styles.centered}`}>
         <main className={styles.content}>{children}</main>
       </div>
     </div>

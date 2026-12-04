@@ -159,10 +159,9 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
         }
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
-        overview={
+        overview={<NetworkDetails health={health.data} />}
+        schedule={
           <>
-            <NetworkDetails health={health.data} />
-            <h3>Autonomous trigger</h3>
             <p>{scheduleDescription(health.data.intervalTrigger)}</p>
             {health.data.intervalTrigger?.status === 'enabled' && health.data.intervalTrigger.nextRunAt && (
               <p>
