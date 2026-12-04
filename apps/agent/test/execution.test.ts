@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ContractFunctionRevertedError, encodeErrorResult, getAddress, type Hex } from 'viem';
+import { ContractFunctionRevertedError, encodeErrorResult, getAddress, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { agentMandateAbi, standaloneExecutorAbi } from '@kai/shared';
 import type { PreparedCall } from '../src/actions/types.ts';
@@ -7,13 +7,15 @@ import type { ChainContext } from '../src/chain/clients.ts';
 import { ExecutionService } from '../src/chain/execution.ts';
 import type { MandateService } from '../src/chain/mandate.ts';
 import { EventBus } from '../src/events/bus.ts';
+import { MemoryEventStore } from '../src/events/store.ts';
 import { createLogger } from '../src/logger.ts';
 
 const AGENT = privateKeyToAccount('0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a');
 const PRINCIPAL = getAddress('0x1111111111111111111111111111111111111111');
 const EXECUTOR = getAddress('0x3333333333333333333333333333333333333333');
 const TARGET = getAddress('0x2222222222222222222222222222222222222222');
-const TX_HASH = `0x${'ab'.repeat(32)}` as Hex;
+const SIGNED: Hex = '0x1234';
+const TX_HASH = keccak256(SIGNED);
 
 const baseCall: PreparedCall = {
   target: TARGET,
@@ -26,20 +28,24 @@ function makeHarness(options?: {
   simulateImpl?: (params: unknown) => Promise<unknown>;
   receiptStatus?: 'success' | 'reverted';
   enforcementDemo?: boolean;
+  bus?: EventBus;
 }) {
   const simulateContract = vi.fn(options?.simulateImpl ?? (async () => ({ result: '0x' })));
-  const writeContract = vi.fn(async () => TX_HASH);
+  const prepareTransactionRequest = vi.fn(async () => ({}));
+  const signTransaction = vi.fn(async () => SIGNED);
+  const sendRawTransaction = vi.fn(async () => TX_HASH);
+  const getTransactionReceipt = vi.fn(async () => ({ status: 'success', blockNumber: 42n }));
   const waitForTransactionReceipt = vi.fn(async () => ({
     blockNumber: 42n,
     status: options?.receiptStatus ?? 'success',
   }));
   const canExecute = vi.fn(async () => ({ ok: true, reason: 'OK' as const }));
-  const bus = new EventBus();
+  const bus = options?.bus ?? new EventBus();
   const chain = {
     chainId: 296,
     agent: AGENT,
-    publicClient: { simulateContract, waitForTransactionReceipt },
-    walletClient: { writeContract },
+    publicClient: { simulateContract, waitForTransactionReceipt, getTransactionReceipt },
+    walletClient: { prepareTransactionRequest, signTransaction, sendRawTransaction },
   } as unknown as ChainContext;
   const mandate = { canExecute } as unknown as MandateService;
   const service = new ExecutionService({
@@ -49,21 +55,31 @@ function makeHarness(options?: {
     logger: createLogger('silent'),
     enforcementDemo: options?.enforcementDemo ?? false,
   });
-  return { service, bus, simulateContract, writeContract, canExecute };
+  return {
+    service,
+    bus,
+    simulateContract,
+    prepareTransactionRequest,
+    sendRawTransaction,
+    canExecute,
+    waitForTransactionReceipt,
+    getTransactionReceipt,
+  };
 }
 
 describe('ExecutionService', () => {
   it("checks the principal's mandate and calls execute on the executor", async () => {
-    const { service, simulateContract, writeContract, canExecute } = makeHarness();
+    const { service, simulateContract, prepareTransactionRequest, sendRawTransaction, canExecute } = makeHarness();
     const result = await service.execute(baseCall, { principal: PRINCIPAL, executor: EXECUTOR, runId: 'r1' });
     expect(result).toMatchObject({ status: 'executed', hash: TX_HASH, blockNumber: '42' });
     expect(canExecute).toHaveBeenCalledWith(expect.objectContaining({ principal: PRINCIPAL, target: TARGET }));
     expect(simulateContract).toHaveBeenCalledWith(
       expect.objectContaining({ address: EXECUTOR, functionName: 'execute', args: [TARGET, baseCall.data] }),
     );
-    expect(writeContract).toHaveBeenCalledWith(
-      expect.objectContaining({ address: EXECUTOR, functionName: 'execute', args: [TARGET, baseCall.data] }),
+    expect(prepareTransactionRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ to: EXECUTOR, data: expect.stringMatching(/^0x/) }),
     );
+    expect(sendRawTransaction).toHaveBeenCalledWith({ serializedTransaction: SIGNED });
   });
 
   it('decodes a CannotExecute simulation revert as a blocked event', async () => {
@@ -100,5 +116,49 @@ describe('ExecutionService', () => {
     expect(simulateContract).toHaveBeenCalledWith(
       expect.objectContaining({ address: EXECUTOR, functionName: 'execute', blockNumber: 41n }),
     );
+  });
+
+  it('retains the hash when submitted logging fails and reconciles it after restart without a new send', async () => {
+    const store = new MemoryEventStore();
+    const append = store.append.bind(store);
+    vi.spyOn(store, 'append').mockImplementation((event) => {
+      if (event.kind === 'tx_submitted') throw new Error('disk write failed');
+      append(event);
+    });
+    const first = makeHarness({ bus: new EventBus(store) });
+    first.waitForTransactionReceipt.mockRejectedValueOnce(new Error('receipt timeout'));
+    const context = { principal: PRINCIPAL, executor: EXECUTOR, runId: 'original' };
+    await expect(first.service.execute(baseCall, context)).resolves.toEqual({ status: 'pending', hash: TX_HASH });
+    expect(store.load().find((event) => event.kind === 'tx_pending')).toMatchObject({ hash: TX_HASH });
+
+    const restarted = makeHarness({ bus: new EventBus(store) });
+    restarted.getTransactionReceipt.mockRejectedValueOnce(new Error('receipt still pending'));
+    await expect(restarted.service.execute(baseCall, { ...context, runId: 'waiting' })).resolves.toEqual({
+      status: 'pending',
+      hash: TX_HASH,
+    });
+    await expect(restarted.service.execute(baseCall, { ...context, runId: 'retry' })).resolves.toEqual({
+      status: 'reconciled',
+      hash: TX_HASH,
+      receiptStatus: 'success',
+    });
+    expect(restarted.sendRawTransaction).not.toHaveBeenCalled();
+    expect(restarted.bus.history({ runId: 'original' }).at(-1)).toMatchObject({ kind: 'tx_confirmed', hash: TX_HASH });
+    expect(restarted.bus.pendingTransaction(296)).toBeUndefined();
+  });
+
+  it('refuses to broadcast if the pending hash cannot be persisted', async () => {
+    const store = new MemoryEventStore();
+    const append = store.append.bind(store);
+    vi.spyOn(store, 'append').mockImplementation((event) => {
+      if (event.kind === 'tx_pending') throw new Error('disk write failed');
+      append(event);
+    });
+    const { service, sendRawTransaction } = makeHarness({ bus: new EventBus(store) });
+    await expect(service.execute(baseCall, { principal: PRINCIPAL, executor: EXECUTOR })).resolves.toMatchObject({
+      status: 'blocked',
+      reason: 'TX_JOURNAL_UNAVAILABLE',
+    });
+    expect(sendRawTransaction).not.toHaveBeenCalled();
   });
 });

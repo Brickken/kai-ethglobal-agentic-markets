@@ -51,6 +51,24 @@ describe('EventBus', () => {
     expect(second.publish({ kind: 'thought', text: 'good-2' }).id).toBe('2');
   });
 
+  it('restores a pending hash outside the dashboard buffer after a partial log write', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kai-bus-'));
+    dirs.push(dir);
+    const path = join(dir, 'events.jsonl');
+    const hash = `0x${'ab'.repeat(32)}` as const;
+    const target = '0x0000000000000000000000000000000000000001';
+    const first = new EventBus(new JsonlEventStore(path));
+    appendFileSync(path, '{"kind":"unterminated');
+    first.publish({ kind: 'tx_pending', chainId: 296, hash, target, action: '0x01' });
+    first.publish({ kind: 'thought', text: 'latest dashboard event' });
+
+    const reopened = new EventBus(new JsonlEventStore(path), 1);
+    expect(reopened.history()).toMatchObject([{ kind: 'thought' }]);
+    expect(reopened.pendingTransaction(296)).toMatchObject({ hash, kind: 'tx_pending' });
+    reopened.publish({ kind: 'tx_confirmed', chainId: 296, hash, blockNumber: '1', status: 'success' });
+    expect(new EventBus(new JsonlEventStore(path)).pendingTransaction(296)).toBeUndefined();
+  });
+
   it('guards history against non-positive or NaN limits and afterId values', () => {
     const bus = new EventBus();
     bus.publish({ kind: 'thought', text: 'one' });

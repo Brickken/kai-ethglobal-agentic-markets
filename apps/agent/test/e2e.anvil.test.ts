@@ -176,6 +176,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(await balanceOf(TREASURY)).toBe(parseUnits('100', 18));
     expect(bus.history({ runId: 'e2e' }).map((event) => event.kind)).toEqual([
       'mandate_checked',
+      'tx_pending',
       'tx_submitted',
       'tx_confirmed',
     ]);
@@ -207,6 +208,7 @@ describe.skipIf(!process.env.KAI_E2E)('on-chain path on anvil', () => {
     expect(result.status === 'blocked' && result.hash).toBeTruthy();
     expect(await balanceOf(TREASURY)).toBe(before);
     expect(bus.history({ runId: 'demo' }).map((event) => event.kind)).toEqual([
+      'tx_pending',
       'tx_submitted',
       'tx_confirmed',
       'tx_blocked',

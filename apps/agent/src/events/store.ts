@@ -43,6 +43,7 @@ export class JsonlEventStore implements EventStore {
 
   append(event: KaiEvent): void {
     mkdirSync(dirname(this.path), { recursive: true });
-    appendFileSync(this.path, `${toJson(event)}\n`);
+    // A leading newline separates a new record from any partial tail left by a crash.
+    appendFileSync(this.path, `\n${toJson(event)}\n`, { flush: true });
   }
 }

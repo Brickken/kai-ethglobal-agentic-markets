@@ -60,13 +60,28 @@ function describeResult(call: PreparedCall, result: ExecutionResult): string {
   if (result.status === 'executed') {
     return toJson({ status: 'EXECUTED', action: call.description, txHash: result.hash, block: result.blockNumber });
   }
+  if (result.status === 'pending') {
+    return toJson({
+      status: 'PENDING',
+      txHash: result.hash,
+      instruction: 'A transaction is awaiting reconciliation. Stop sending calls and report its hash.',
+    });
+  }
+  if (result.status === 'reconciled') {
+    return toJson({
+      status: 'RECONCILED',
+      txHash: result.hash,
+      receiptStatus: result.receiptStatus,
+      instruction: 'The previous transaction was reconciled. This request sent no new transaction.',
+    });
+  }
   return toJson({
     status: 'BLOCKED',
     stage: result.stage,
     reason: describeReason(result.reason),
     action: call.description,
     txHash: result.hash,
-    instruction: 'The mandate does not allow this call. Do not retry it with the same parameters.',
+    instruction: 'The call was blocked. Resolve the cause before trying again.',
   });
 }
 

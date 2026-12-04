@@ -46,6 +46,14 @@ export const kaiEventSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     ...base,
+    kind: z.literal('tx_pending'),
+    hash: txHashSchema,
+    target: addressSchema,
+    action: hexSchema,
+    explorerUrl: z.string().optional(),
+  }),
+  z.object({
+    ...base,
     kind: z.literal('tx_submitted'),
     hash: txHashSchema,
     target: addressSchema,

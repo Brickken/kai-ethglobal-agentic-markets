@@ -3,6 +3,8 @@ import { MemoryEventStore, type EventStore } from './store.ts';
 
 export type EventListener = (event: KaiEvent) => void;
 
+export type PendingTransaction = Extract<KaiEvent, { kind: 'tx_pending' | 'tx_submitted' }>;
+
 export interface HistoryQuery {
   afterId?: number | undefined;
   runId?: string | undefined;
@@ -13,6 +15,7 @@ export interface HistoryQuery {
 export class EventBus {
   private events: KaiEvent[];
   private seq: number;
+  private readonly pending = new Map<string, PendingTransaction>();
   private readonly listeners = new Set<EventListener>();
 
   constructor(
@@ -20,6 +23,7 @@ export class EventBus {
     private readonly maxInMemory = 5000,
   ) {
     const loaded = store.load();
+    for (const event of loaded) this.trackTransaction(event);
     this.events = loaded.slice(-maxInMemory);
     this.seq = loaded.reduce((max, event) => Math.max(max, Number(event.id) || 0), 0);
   }
@@ -27,6 +31,7 @@ export class EventBus {
   publish(input: KaiEventInput): KaiEvent {
     const event = kaiEventSchema.parse({ ...input, id: String(++this.seq), ts: new Date().toISOString() });
     this.store.append(event);
+    this.trackTransaction(event);
     this.events.push(event);
     if (this.events.length > this.maxInMemory) {
       this.events.shift();
@@ -35,6 +40,18 @@ export class EventBus {
       listener(event);
     }
     return event;
+  }
+
+  pendingTransaction(chainId: number): PendingTransaction | undefined {
+    return [...this.pending.values()].find((event) => event.chainId === chainId);
+  }
+
+  private trackTransaction(event: KaiEvent): void {
+    if (event.kind === 'tx_pending' || event.kind === 'tx_submitted') {
+      this.pending.set(event.hash.toLowerCase(), event);
+    } else if (event.kind === 'tx_confirmed') {
+      this.pending.delete(event.hash.toLowerCase());
+    }
   }
 
   subscribe(listener: EventListener): () => void {
