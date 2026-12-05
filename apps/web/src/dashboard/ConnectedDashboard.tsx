@@ -106,18 +106,17 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
     );
   }
 
-  const fallbackClock = new AbortController();
-  const fallbackTimestamp = readChainTimestamp(health.data.chainId, fallbackClock.signal);
   const [mandate, mandateList, forecasts] = await Promise.all([
     loadMandate(health.data),
     readAgentMandates(),
     readAgentForecasts(),
   ]);
   const listed = mandateList.ok ? mandateList.data.mandates : [];
-  const shown = mandate?.ok ? [mandate.data, ...listed] : listed;
-  const needsFallback = shown.some((entry) => entry.chainTimestamp === undefined);
-  if (!needsFallback) fallbackClock.abort();
-  const chainTimestamp = needsFallback ? await fallbackTimestamp : undefined;
+  const extraMandates = otherMandates(listed, mandate?.ok ? mandate.data.target : undefined);
+  const shown = mandate?.ok ? [mandate.data, ...extraMandates] : extraMandates;
+  const chainTimestamp = shown.some((entry) => entry.chainTimestamp === undefined)
+    ? await readChainTimestamp(health.data.chainId)
+    : undefined;
   const audit = health.data.hcs;
   const mandateRows = mandate?.ok ? describeMandate(mandate.data, chainTimestamp) : undefined;
   const targetLimit =
@@ -129,7 +128,6 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   let mandatePanel = <p>Configure a demo token in the agent deployment to look up its mandate.</p>;
   if (mandateRows) mandatePanel = <Details rows={mandateRows} />;
   if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
-  const extraMandates = otherMandates(listed, mandate?.ok ? mandate.data.target : undefined);
   if (extraMandates.length > 0) {
     mandatePanel = (
       <>
