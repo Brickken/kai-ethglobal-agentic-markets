@@ -34,6 +34,10 @@ export type RevertReasonSource = (typeof revertReasonSources)[number];
 export const auditOutcomes = ['executed', 'reverted', 'blocked'] as const;
 export type AuditOutcome = (typeof auditOutcomes)[number];
 
+/** What started a run: an operator request (`POST /runs`) or the interval trigger. */
+export const runSources = ['manual', 'interval'] as const;
+export type RunSource = (typeof runSources)[number];
+
 const revertReasonSourceSchema = z.enum(revertReasonSources);
 const auditOutcomeSchema = z.enum(auditOutcomes);
 
@@ -60,6 +64,8 @@ export const kaiEventSchema = z.discriminatedUnion('kind', [
     goal: z.string(),
     agent: addressSchema,
     principal: addressSchema,
+    /** Optional so audit logs written before this field still parse. */
+    source: z.enum(runSources).optional(),
   }),
   z.object({
     ...base,

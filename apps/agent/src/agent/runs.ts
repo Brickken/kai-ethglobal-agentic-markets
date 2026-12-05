@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { RunSource } from '@kai/shared';
 import type { Address, Hex } from 'viem';
 import type { EventBus } from '../events/bus.ts';
 import { errorMessage } from '../json.ts';
@@ -14,6 +15,8 @@ export interface RunRecord {
   goal: string;
   status: 'running' | 'completed' | 'failed';
   startedAt: string;
+  /** Absent on runs recorded before the origin was tracked. */
+  source?: RunSource | undefined;
   finishedAt?: string | undefined;
   summary?: string | undefined;
   error?: string | undefined;
@@ -67,6 +70,7 @@ export class RunManager {
           goal: event.goal,
           status: 'running',
           startedAt: event.ts,
+          ...(event.source ? { source: event.source } : {}),
         });
       } else if (event.kind === 'run_completed') {
         const existing = this.runs.get(event.runId);
@@ -88,7 +92,7 @@ export class RunManager {
   }
 
   /** Shared admission point for manual and scheduled runs. */
-  async start(goal: string, signal?: AbortSignal): Promise<RunRecord> {
+  async start(goal: string, signal?: AbortSignal, source: RunSource = 'manual'): Promise<RunRecord> {
     signal?.throwIfAborted();
     if (this.active || this.starting) {
       throw new RunBusyError(this.active);
@@ -104,8 +108,8 @@ export class RunManager {
 
       signal?.throwIfAborted();
       const id = randomUUID();
-      const record: RunRecord = { id, goal, status: 'running', startedAt: new Date().toISOString() };
-      this.deps.bus.publish({ kind: 'run_started', runId: id, chainId, goal, agent, principal });
+      const record: RunRecord = { id, goal, status: 'running', startedAt: new Date().toISOString(), source };
+      this.deps.bus.publish({ kind: 'run_started', runId: id, chainId, goal, agent, principal, source });
       this.runs.set(id, record);
       this.active = id;
       void this.drive(record);

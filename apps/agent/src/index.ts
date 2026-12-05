@@ -8,7 +8,7 @@ import type { Address } from 'viem';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
 import { RunManager } from './agent/runs.ts';
-import { startIntervalTrigger } from './agent/intervalTrigger.ts';
+import { type IntervalTrigger, startIntervalTrigger } from './agent/intervalTrigger.ts';
 import { createKaiTools } from './agent/tools.ts';
 import { createApp } from './api/server.ts';
 import { HcsAuditService, HieroHcsPublisher } from './audit/hcs.ts';
@@ -141,6 +141,7 @@ const contractsDir = resolve(repoRoot, 'contracts');
 const replayAvailable =
   existsSync(resolve(contractsDir, 'script', 'ReplayTransfers.s.sol')) &&
   existsSync(resolve(contractsDir, 'src', 'rams', 'AgentMandate.sol'));
+let trigger: IntervalTrigger | undefined;
 const app = createApp({
   bus,
   runs,
@@ -156,6 +157,7 @@ const app = createApp({
       }
     : {}),
   ...(config.runApiToken ? { runApiToken: config.runApiToken } : {}),
+  intervalTrigger: () => trigger?.status() ?? { status: 'disabled' },
   status: {
     chainId: config.chainId,
     agent: chain.agent?.address,
@@ -174,7 +176,6 @@ const app = createApp({
   },
 });
 
-let stopTrigger: (() => void) | undefined;
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   logger.info(
     {
@@ -186,13 +187,13 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
     'Kai agent API listening',
   );
   if (runs && config.trigger) {
-    stopTrigger = startIntervalTrigger({ runs, logger, ...config.trigger });
+    trigger = startIntervalTrigger({ runs, logger, ...config.trigger });
   }
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
-    stopTrigger?.();
+    trigger?.stop();
     audit?.stop();
     logger.info({ signal }, 'shutting down');
     server.close(() => process.exit(0));

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatNextRunAt, intervalTriggerSchema, scheduleDescription } from '@/schedule/intervalSchedule';
+import {
+  formatNextRunAt,
+  intervalTriggerSchema,
+  projectNextRunAt,
+  scheduleDescription,
+} from '@/schedule/intervalSchedule';
 import { runSchema } from '@/runs/contracts';
 
 describe('interval trigger status', () => {
@@ -19,6 +24,13 @@ describe('interval trigger status', () => {
       'every 1 hour',
     );
     expect(formatNextRunAt('2026-12-04T15:00:00Z')).toBe('4 Dec 2026, 15:00 UTC');
+  });
+
+  it('rolls a passed next run forward by whole intervals', () => {
+    const now = Date.parse('2026-12-05T10:00:00Z');
+    expect(projectNextRunAt('2026-12-05T10:00:05.000Z', 7_000, now)).toBe('2026-12-05T10:00:05.000Z');
+    expect(projectNextRunAt('2026-12-05T10:00:00.000Z', 7_000, now)).toBe('2026-12-05T10:00:07.000Z');
+    expect(projectNextRunAt('2026-12-05T09:59:40.000Z', 7_000, now)).toBe('2026-12-05T10:00:01.000Z');
   });
 
   it('preserves reported run origin and leaves older responses without a label', () => {

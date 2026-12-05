@@ -7,6 +7,7 @@ import { formatUnits, getAddress, isAddress, maxUint256, toFunctionSelector, typ
 import { z } from 'zod';
 import type { KaiEvent } from '@kai/shared';
 import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
+import type { IntervalTriggerStatus } from '../agent/intervalTrigger.ts';
 import { RunBusyError, RunPendingTransactionError, type RunManager, type RunRecord } from '../agent/runs.ts';
 import type { TreasuryTransferConfig } from '../agent/skills/treasuryTransfer.ts';
 import { collectDemoEvidence } from '../audit/evidence.ts';
@@ -50,6 +51,8 @@ export interface AppDeps {
   logger?: Logger;
   runApiToken?: string;
   replayTransfers?: (preview: TransferPreview) => Promise<TransferTimeline>;
+  /** Live schedule state; absent when no interval trigger is configured. */
+  intervalTrigger?: () => IntervalTriggerStatus;
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
@@ -243,6 +246,7 @@ export function createApp(deps: AppDeps): Hono {
       runsEnabled: deps.runs !== undefined && runTokenHash !== undefined,
       ...deps.status,
       skill: deps.status.skill ?? null,
+      intervalTrigger: deps.intervalTrigger?.() ?? { status: 'disabled' },
       ...(deps.audit
         ? {
             hcs: {

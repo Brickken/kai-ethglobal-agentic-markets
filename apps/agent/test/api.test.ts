@@ -59,7 +59,14 @@ describe('agent API', () => {
   it('reports health and status including the active skill', async () => {
     const { app } = setup({ run: async () => 'ok' });
     const body = await (await app.request('/health', { headers: auth })).json();
-    expect(body).toMatchObject({ ok: true, runsEnabled: true, chainId: 31337, agent, skill: null });
+    expect(body).toMatchObject({
+      ok: true,
+      runsEnabled: true,
+      chainId: 31337,
+      agent,
+      skill: null,
+      intervalTrigger: { status: 'disabled' },
+    });
 
     const withSkill = createApp({
       bus: new EventBus(),
@@ -210,7 +217,7 @@ describe('agent API', () => {
     const { app, bus, runs } = setup({ run });
     const hash = `0x${'ab'.repeat(32)}` as const;
     bus.publish({ kind: 'tx_pending', chainId: 31337, hash, target: principal, action: '0x01' });
-    const stop = startIntervalTrigger({
+    const trigger = startIntervalTrigger({
       runs,
       goal: 'Scheduled goal',
       intervalMs: 1000,
@@ -227,7 +234,7 @@ describe('agent API', () => {
       bus.publish({ kind: 'tx_confirmed', chainId: 31337, hash, blockNumber: '1', status: 'success' });
       await vi.advanceTimersByTimeAsync(1000);
       const admitted = runs.list()[0];
-      expect(admitted).toMatchObject({ status: 'running', goal: 'Scheduled goal' });
+      expect(admitted).toMatchObject({ status: 'running', goal: 'Scheduled goal', source: 'interval' });
       const busy = await app.request('/runs', post('Run once while the trigger is running'));
       expect(busy.status).toBe(409);
       expect(await busy.json()).toMatchObject({ activeRunId: admitted?.id });
@@ -235,7 +242,59 @@ describe('agent API', () => {
       expect(run).toHaveBeenCalledTimes(1);
       expect(bus.history().filter((event) => event.kind === 'run_started')).toHaveLength(1);
     } finally {
-      stop();
+      trigger.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports the interval trigger schedule on /health after a delayed tick and until it stops', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'));
+    const bus = new EventBus();
+    const runs = new RunManager({
+      runner: { run: async () => 'ok' },
+      reconcilePending: async () => {},
+      bus,
+      logger: createLogger('silent'),
+      identity: { agent, principal, chainId: 31337 },
+    });
+    const trigger = startIntervalTrigger({
+      runs,
+      goal: 'Scheduled goal',
+      intervalMs: 60_000,
+      logger: createLogger('silent'),
+    });
+    const app = createApp({
+      bus,
+      runs,
+      mandate: undefined,
+      status,
+      corsOrigin: frontendOrigin,
+      runApiToken,
+      intervalTrigger: () => trigger.status(),
+    });
+    const health = async () => {
+      const body = (await (await app.request('/health', { headers: auth })).json()) as { intervalTrigger: unknown };
+      return body.intervalTrigger;
+    };
+    try {
+      expect(await health()).toEqual({ status: 'enabled', intervalMs: 60_000, nextRunAt: '2026-12-05T10:01:00.000Z' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await health()).toEqual({ status: 'enabled', intervalMs: 60_000, nextRunAt: '2026-12-05T10:02:00.000Z' });
+
+      // Move the wall clock forward without delivering the missed interval callbacks.
+      vi.setSystemTime(new Date('2026-12-05T10:06:00.000Z'));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await health()).toEqual({
+        status: 'enabled',
+        intervalMs: 60_000,
+        nextRunAt: '2026-12-05T10:08:00.000Z',
+      });
+
+      trigger.stop();
+      expect(await health()).toEqual({ status: 'disabled' });
+    } finally {
+      trigger.stop();
       vi.useRealTimers();
     }
   });

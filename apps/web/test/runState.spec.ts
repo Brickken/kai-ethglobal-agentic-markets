@@ -127,6 +127,11 @@ describe('run timeline recovery', () => {
     });
   });
 
+  it('copies the run source from a live run_started event', () => {
+    expect(runHistory([], [event({ ...start, source: 'interval' })])[0]).toMatchObject({ source: 'interval' });
+    expect(runHistory([], [event(start)])[0]?.source).toBeUndefined();
+  });
+
   it('preserves the authoritative failure state after a service restart', () => {
     const failed = { id: base.runId, goal: start.goal, startedAt: stamp, status: 'failed' } as const;
     expect(runHistory([failed], [event(start)])[0]).toEqual(failed);

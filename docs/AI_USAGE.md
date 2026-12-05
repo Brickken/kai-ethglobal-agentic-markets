@@ -48,6 +48,8 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 | 2026-12-04 | Kai Dojo and demo handoff | Codex added scoped cartwheel animation for the existing Dojo robots and wrote the English operator guide and verification record. | Pending team review |
 
+| 2026-12-05 | Interval trigger status | Claude Code added the run origin to run records and `run_started` events, reported the interval trigger schedule on `GET /health`, and wrote the tests and API docs. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

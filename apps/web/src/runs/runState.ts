@@ -29,7 +29,13 @@ export function runHistory(records: readonly Run[], events: readonly RunEvent[])
     if (!event.runId) continue;
     const run = byId.get(event.runId);
     if (!run && event.kind === 'run_started') {
-      byId.set(event.runId, { id: event.runId, goal: event.goal, startedAt: event.ts, status: 'running' });
+      byId.set(event.runId, {
+        id: event.runId,
+        goal: event.goal,
+        startedAt: event.ts,
+        status: 'running',
+        source: event.source,
+      });
     }
     if (run?.status !== 'running') continue;
     if (event.kind === 'run_completed') {

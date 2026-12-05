@@ -128,16 +128,16 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 
 ## HTTP API
 
-| Method and path                          | Description                                                                                                                                |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, active `skill`, Treasury Transfer config, HCS status, runs enabled            |
-| `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled) |
-| `GET /runs`, `GET /runs/:id`             | Run records: status, summary, error                                                                                                        |
-| `GET /runs/:id/evidence`                 | Structured judge-evidence summary for a run (two receipts, revert provenance, zero-delta balance check, and correlated HCS references)     |
-| `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                      |
-| `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                   |
-| `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances     |
-| `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                           |
+| Method and path                          | Description                                                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, active `skill`, Treasury Transfer config, HCS status, interval trigger, runs enabled |
+| `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled)        |
+| `GET /runs`, `GET /runs/:id`             | Run records: status, origin (`source`), summary, error                                                                                            |
+| `GET /runs/:id/evidence`                 | Structured judge-evidence summary for a run (two receipts, revert provenance, zero-delta balance check, and correlated HCS references)            |
+| `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                             |
+| `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                          |
+| `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances            |
+| `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                                  |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
 `refillPeriod` is in seconds. A capacity equal to `UNLIMITED_CAPACITY` from `@kai/shared` means the bucket is unlimited.
@@ -180,6 +180,11 @@ Set `KAI_TRIGGER_INTERVAL_MS` and `KAI_TRIGGER_GOAL` in the agent environment to
 The first tick comes after one interval. Leave both unset for manual runs. The timer only starts when runs are
 enabled. Ticks are skipped while another run is starting or running, or while a previous transaction has no
 receipt. The trigger calls the same run admission code as `POST /runs` and does not queue missed ticks.
+
+`GET /health` reports `intervalTrigger` as `{ "status": "enabled", "intervalMs", "nextRunAt" }` while the timer runs,
+and `{ "status": "disabled" }` otherwise. Each tick re-arms the timer one interval after it fires, so a delayed process
+shifts the schedule and `nextRunAt` is never in the past. Runs started by the trigger record `source: "interval"`, and runs started with
+`POST /runs` record `source: "manual"`. Runs recorded before this field have no `source`.
 
 ## Transaction recovery and DEX limits
 
