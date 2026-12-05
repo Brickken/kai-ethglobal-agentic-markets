@@ -152,9 +152,14 @@ export function parseConfig(env: Record<string, string | undefined>): KaiConfig 
   };
 }
 
-/** Loads apps/agent/.env (if present) into process.env, then parses it. */
+/** Env file of the agent: KAI_ENV_FILE (relative to apps/agent, e.g. .env.fork or .env.hedera), else apps/agent/.env. */
+export function envFilePath(env: NodeJS.ProcessEnv = process.env): string {
+  return resolve(appRoot, env.KAI_ENV_FILE?.trim() || '.env');
+}
+
+/** Loads the agent env file (if present) into process.env, then parses it. */
 export function loadConfig(): KaiConfig {
-  const envFile = resolve(appRoot, '.env');
+  const envFile = envFilePath();
   if (existsSync(envFile)) {
     process.loadEnvFile(envFile);
   }

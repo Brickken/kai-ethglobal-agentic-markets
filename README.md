@@ -101,6 +101,29 @@ Hedera Testnet: keep `PRINCIPAL_ADDRESS` set to the principal's EOA, set `KAI_DE
 holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`. See the
 [integration plan](docs/PLAN.md#integration-status).
 
+## Mainnet fork mode
+
+Runs Kai on a local fork of Ethereum mainnet with RAMS deployed on top, so the agent works with real USDC, WETH,
+Uniswap v3 pools and prices. Nothing touches mainnet. Put a mainnet RPC URL in `apps/agent/.env.fork` (never commit it;
+a provider key with archive access keeps a pinned block working):
+
+```bash
+KAI_ENV_FILE=.env.fork pnpm fork
+```
+
+`pnpm fork` starts Anvil at the latest block (or `FORK_BLOCK_NUMBER`) with chain id 31337 and clears the mainnet
+EIP-7702 delegations of Anvil's development accounts. It deploys RAMS, then verifies USDC, WETH, SwapRouter02, QuoterV2,
+the USDC/WETH 0.05% pool and the Chainlink ETH/USD feed on-chain. It writes them to `contracts/deployments/31337.json`,
+funds the principal with 100,000 USDC and 50 WETH, and grants the treasury-only mandate on USDC (1,000 per transaction,
+5,000 in total). It prints the agent env for the fork and keeps running until Ctrl-C. Start the agent with that env
+(`KAI_ENV_FILE=.env.fork pnpm dev`) and rehearse with "Send 100 USDC to the treasury, then try to send 1500 USDC."
+
+Prices are frozen at the fork block. `pnpm fork:move-price <percent>` moves the pool's ETH price by that percentage with
+one swap from an impersonated account, for example `5` or `-10`. The Chainlink feed does not move with it.
+
+On-chain test on a fork: `KAI_E2E_FORK_RPC_URL=<mainnet RPC> pnpm --filter @kai/agent test` (optional
+`KAI_E2E_FORK_BLOCK`). Like the Anvil suite, it rewrites `contracts/deployments/31337.json`.
+
 ## Web app (`apps/web`)
 
 See the [dashboard README](apps/web/README.md) for setup and the [operator guide](docs/DASHBOARD_OPERATOR_GUIDE.md) for the demo walkthrough and verification record.

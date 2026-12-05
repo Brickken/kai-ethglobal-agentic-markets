@@ -9,6 +9,8 @@
     "check-scenario": "tsx src/scripts/checkScenario.ts",
     "collect-evidence": "tsx src/scripts/collectEvidence.ts",
     "create-hcs-topic": "tsx src/scripts/createHcsTopic.ts",
+    "fork": "tsx src/scripts/fork.ts",
+    "fork:move-price": "tsx src/scripts/movePrice.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },

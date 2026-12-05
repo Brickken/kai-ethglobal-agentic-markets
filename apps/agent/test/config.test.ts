@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseConfig } from '../src/config.ts';
+import { join } from 'node:path';
+import { appRoot, envFilePath, parseConfig } from '../src/config.ts';
 
 describe('parseConfig', () => {
   it('applies defaults and treats empty values as unset', () => {
@@ -67,5 +68,13 @@ describe('parseConfig', () => {
     expect(config.hederaMirrorNodeUrl).toBe('https://testnet.mirrornode.hedera.com');
     expect(() => parseConfig({ KAI_HCS_TOPIC_ID: '0.0.123456' })).toThrow(/requires HEDERA_OPERATOR_ID/);
     expect(() => parseConfig({ KAI_HCS_TOPIC_ID: 'bad-id' })).toThrow(/Invalid configuration/);
+  });
+});
+
+describe('envFilePath', () => {
+  it('reads apps/agent/.env unless KAI_ENV_FILE names another file', () => {
+    expect(envFilePath({})).toBe(join(appRoot, '.env'));
+    expect(envFilePath({ KAI_ENV_FILE: ' ' })).toBe(join(appRoot, '.env'));
+    expect(envFilePath({ KAI_ENV_FILE: '.env.fork' })).toBe(join(appRoot, '.env.fork'));
   });
 });

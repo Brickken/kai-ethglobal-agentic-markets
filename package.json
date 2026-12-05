@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "pnpm --filter @kai/agent dev",
     "start": "pnpm --filter @kai/agent start",
+    "fork": "pnpm --filter @kai/agent fork",
+    "fork:move-price": "pnpm --filter @kai/agent fork:move-price",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "contracts:build": "forge build --root contracts",
