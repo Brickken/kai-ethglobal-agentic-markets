@@ -1,5 +1,6 @@
 import {
   concat,
+  maxUint256,
   createWalletClient,
   erc20Abi,
   http,
@@ -28,7 +29,11 @@ import {
   UNLIMITED_CAPACITY,
   type Deployment,
 } from '@kai/shared';
+import { exactInputSingleWords } from '../actions/uniswapV3.ts';
 import type { ChainContext } from './clients.ts';
+
+/** Compliance identity reference the demo bootstrap records for a principal. */
+export const demoIdentityRef = (principal: Address): Hex => keccak256(toHex(`kai-demo:${principal.toLowerCase()}`));
 
 export type BootstrapWalletClient = WalletClient<Transport, Chain, PrivateKeyAccount>;
 
@@ -81,7 +86,7 @@ export async function bootstrapPrincipal(options: BootstrapOptions): Promise<Add
     }
   };
 
-  const identityRef = keccak256(toHex(`kai-demo:${principal.address.toLowerCase()}`));
+  const identityRef = demoIdentityRef(principal.address);
   const decimals = await publicClient.readContract({ address: token, abi: erc20Abi, functionName: 'decimals' });
 
   const [eligible] = await publicClient.readContract({
@@ -235,4 +240,138 @@ export async function bootstrapPrincipal(options: BootstrapOptions): Promise<Add
     }),
   );
   return executor;
+}
+
+export interface SwapMandateOptions {
+  chain: ChainContext;
+  rpcUrl: string;
+  deployment: Deployment;
+  /** The principal's EOA, already registered with the compliance provider and delegated (see bootstrapPrincipal). */
+  principal: PrivateKeyAccount;
+  agent: Address;
+  /** The account that holds the funds and receives the output: the principal's EOA on EIP-7702 chains. */
+  executor: Address;
+  router: Address;
+  tokenIn: Address;
+  tokenOut: Address;
+  /** Caps on the sell token, in token units. Defaults: 5,000 per swap, 20,000 in total. */
+  perSwapCap?: string;
+  cumulativeCap?: string;
+  validityDays?: number;
+  log?: (message: string) => void;
+  createWallet?: (account: PrivateKeyAccount) => BootstrapWalletClient;
+}
+
+/**
+ * Grants the agent a second mandate, on the Uniswap v3 SwapRouter02, idempotently: exactInputSingle only, with the
+ * sell token, buy token and recipient fixed, caps on the sell token's outflow and an uncapped inflow of the buy token
+ * (so the agent's preflight can declare it). The principal also approves the router for the sell token, as the
+ * operator would in the wizard; the agent itself gets no approve permission. Assumes an EIP-7702 executor.
+ */
+export async function grantSwapMandate(options: SwapMandateOptions): Promise<void> {
+  const { chain, deployment, principal, agent, executor, router, tokenIn, tokenOut } = options;
+  const log = options.log ?? (() => {});
+  const { publicClient } = chain;
+  const wallet =
+    options.createWallet?.(principal) ??
+    createWalletClient({ chain: chain.chain, transport: http(options.rpcUrl), account: principal });
+  const confirm = async (hash: Hex) => {
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success') throw new Error(`Transaction ${hash} reverted`);
+  };
+
+  const allowance = await publicClient.readContract({
+    address: tokenIn,
+    abi: erc20Abi,
+    functionName: 'allowance',
+    args: [executor, router],
+  });
+  if (allowance < maxUint256 / 2n) {
+    log('Approving the Uniswap router for the sell token');
+    await confirm(
+      await wallet.writeContract({
+        chain: chain.chain,
+        account: principal,
+        address: tokenIn,
+        abi: erc20Abi,
+        functionName: 'approve',
+        args: [router, maxUint256],
+      }),
+    );
+  }
+
+  const block = await publicClient.getBlock();
+  const existing = await publicClient.readContract({
+    address: deployment.agentMandate,
+    abi: agentMandateAbi,
+    functionName: 'getMandate',
+    args: [agent, principal.address, router],
+    blockNumber: block.number,
+  });
+  const now = Number(block.timestamp);
+  if (existing.principal !== zeroAddress && !existing.revoked && now <= existing.validUntil) {
+    log('A swap mandate for this agent is already active; leaving it as is');
+    return;
+  }
+
+  const decimals = await publicClient.readContract({ address: tokenIn, abi: erc20Abi, functionName: 'decimals' });
+  const uncapped = {
+    capacity: UNLIMITED_CAPACITY,
+    available: 0n,
+    refillAmount: 0n,
+    refillPeriod: 0,
+    cumulativeUsed: 0n,
+  };
+  log('Granting the Uniswap swap mandate to the agent');
+  await confirm(
+    await wallet.writeContract({
+      chain: chain.chain,
+      account: principal,
+      address: deployment.agentMandate,
+      abi: agentMandateAbi,
+      functionName: 'grantMandate',
+      args: [
+        {
+          agent,
+          validFrom: 0,
+          validUntil: now + (options.validityDays ?? 7) * 24 * 60 * 60,
+          principal: principal.address,
+          complianceProvider: deployment.complianceProvider,
+          identityRef: demoIdentityRef(principal.address),
+          target: router,
+          actions: [
+            {
+              action: actionLabel(
+                toFunctionSelector('exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))'),
+              ),
+              constraints: [
+                { index: exactInputSingleWords.tokenIn, check: Check.EQUALS, value: addressWord(tokenIn) },
+                { index: exactInputSingleWords.tokenOut, check: Check.EQUALS, value: addressWord(tokenOut) },
+                { index: exactInputSingleWords.recipient, check: Check.EQUALS, value: addressWord(executor) },
+              ],
+            },
+          ],
+          limits: [
+            {
+              asset: tokenIn,
+              direction: Direction.OUTFLOW,
+              ...uncapped,
+              maxTransactionValue: parseUnits(options.perSwapCap ?? '5000', decimals),
+              maxCumulativeValue: parseUnits(options.cumulativeCap ?? '20000', decimals),
+            },
+            {
+              asset: tokenOut,
+              direction: Direction.INFLOW,
+              ...uncapped,
+              maxTransactionValue: maxUint256,
+              maxCumulativeValue: maxUint256,
+            },
+          ],
+          metadata: zeroHash,
+          deadline: 0n,
+        },
+        '0x',
+      ],
+    }),
+  );
 }

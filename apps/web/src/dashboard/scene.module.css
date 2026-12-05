@@ -37,7 +37,6 @@
   --sun-fill: linear-gradient(180deg, #ffe36e 0%, #ff9a3c 45%, #ff3f8e 80%);
   --sun-glow: 0 0 80px rgb(255 120 80 / 0.55), 0 0 200px rgb(255 60 170 / 0.35);
   --floor-line: rgb(255 79 216 / 0.55);
-  --palm: #12041c;
   --wipe: linear-gradient(100deg, transparent 0%, #ff4fd8 30%, #ffb347 50%, #40ffdc 70%, transparent 100%);
   --glow: rgb(255 79 216 / 0.45);
   --font: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -111,7 +110,6 @@
   --sun-fill: linear-gradient(180deg, #fff36b 0%, #ffd500 45%, #e8401c 85%);
   --sun-glow: 0 0 80px rgb(255 213 0 / 0.5), 0 0 200px rgb(232 64 28 / 0.35);
   --floor-line: rgb(255 213 0 / 0.5);
-  --palm: #000;
   --wipe: linear-gradient(100deg, transparent 0%, #000 25%, #ffd500 45%, #e8401c 60%, #000 75%, transparent 100%);
   --glow: rgb(255 213 0 / 0.45);
 }
@@ -239,25 +237,6 @@
     repeating-linear-gradient(0deg, var(--floor-line) 0 2px, transparent 2px 60px);
   mask-image: linear-gradient(180deg, transparent, #000 30%);
 }
-.palms {
-  position: absolute;
-  bottom: 24%;
-  width: 100%;
-  height: 46vh;
-  color: var(--palm);
-}
-.palms svg {
-  position: absolute;
-  bottom: 0;
-  height: 100%;
-}
-.palmLeft {
-  left: 2%;
-}
-.palmRight {
-  right: 1%;
-  transform: scaleX(-1);
-}
 .wipe {
   position: fixed;
   inset: 0;
@@ -268,35 +247,13 @@
   mix-blend-mode: screen;
 }
 
-.dojoRobots {
+.cobra {
   position: absolute;
-  inset: auto 0 24%;
-  height: min(46vh, 30vw);
-  color: var(--palm);
-}
-
-.dojoLeft,
-.dojoRight {
-  position: absolute;
-  bottom: 0;
-  height: 100%;
-}
-
-.dojoLeft {
-  left: 7%;
-}
-
-.dojoRight {
-  right: 6%;
-  transform: scaleX(-1);
-}
-
-.dojoRobots svg {
-  display: block;
-  width: auto;
-  height: 100%;
-}
-
-.dojoRobots [data-dojo-fighter] {
-  height: 100%;
+  left: 50%;
+  bottom: 18%;
+  width: min(60vh, 44vw);
+  aspect-ratio: 760 / 694;
+  margin-left: calc(min(60vh, 44vw) / -2);
+  background: center bottom / contain no-repeat;
+  filter: drop-shadow(0 0 24px var(--glow));
 }

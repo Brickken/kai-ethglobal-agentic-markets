@@ -1,5 +1,6 @@
 import type { Address } from 'viem';
 import { treasuryTransferInstructions, type TreasuryTransferConfig } from './skills/treasuryTransfer.ts';
+import { uniswapSwapInstructions, type UniswapSwapConfig } from './skills/uniswapSwap.ts';
 
 export interface PromptContext {
   chainName: string;
@@ -10,6 +11,9 @@ export interface PromptContext {
   tokens: Record<string, Address>;
   venues: string[];
   treasuryTransfer?: TreasuryTransferConfig | undefined;
+  uniswapSwap?: UniswapSwapConfig | undefined;
+  /** Whether the get_forecast tool is available to the Uniswap Swap skill. */
+  forecasts?: boolean | undefined;
 }
 
 /**
@@ -21,7 +25,11 @@ export function buildSystemPrompt(context: PromptContext): string {
     .map(([symbol, address]) => `- ${symbol}: ${address}`)
     .join('\n');
   const venues = context.venues.length > 0 ? context.venues.map((venue) => `- ${venue}`).join('\n') : '- none';
-  const skill = context.treasuryTransfer ? `\n${treasuryTransferInstructions(context.treasuryTransfer)}` : '';
+  const skill = context.treasuryTransfer
+    ? `\n${treasuryTransferInstructions(context.treasuryTransfer)}`
+    : context.uniswapSwap
+      ? `\n${uniswapSwapInstructions(context.uniswapSwap, { forecasts: context.forecasts ?? false })}`
+      : '';
   return `You are Kai, an autonomous treasury agent. You act on behalf of a principal, within an on-chain mandate.
 
 How you act:

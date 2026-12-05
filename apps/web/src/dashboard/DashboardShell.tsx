@@ -33,7 +33,7 @@ export function DashboardShell({
     <div className={`${scene.desktop} ${styles.shell}`} data-theme={theme}>
       <ParallaxBackdrop scrolling={isStacked} theme={theme} />
       <div ref={wipe} className={scene.wipe} aria-hidden />
-      <header className={styles.topBar}>
+      <header className={styles.topBar} data-top-bar>
         <div className={styles.brand}>
           <span className={styles.orb} aria-hidden />
           Kai / Agentic Markets

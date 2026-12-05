@@ -1,4 +1,5 @@
 .stage {
+  --stage-lift: 0px; /* set inline from the measured title space */
   display: grid;
   gap: 14px;
   min-width: 0;
@@ -8,7 +9,8 @@
   position: relative;
   display: block;
   height: max(750px, calc(100dvh - 180px));
-  overflow: clip;
+  /* Clip like overflow: clip, but let windows rise over the page title (see panelFrame's lift). */
+  clip-path: inset(calc(-1 * var(--stage-lift)) 0 0 0);
   isolation: isolate;
 }
 
@@ -22,6 +24,87 @@
 
 .window[hidden] {
   display: none;
+}
+
+/* Stacked layout: a maximized window covers the viewport above the dock. Floating layout sizes it inline. */
+.stage[data-floating='false'] .window[data-maximized='true'] {
+  position: fixed;
+  inset: 12px 12px 84px;
+  z-index: 1500;
+}
+
+/* The page title sits right before the stage; hide it while a window covers it so it does not show through. */
+:global(h1):has(+ .stage) {
+  transition: opacity 0.2s ease;
+}
+
+:global(h1):has(+ .stage[data-covering-title='true']) {
+  opacity: 0;
+}
+
+.window[data-maximized='true'] {
+  background: rgb(var(--rgb-deep) / 0.97);
+  border-color: var(--c-cyan);
+  box-shadow:
+    0 0 0 1px rgb(var(--rgb-accent) / 0.35),
+    0 18px 60px rgb(0 0 0 / 0.55);
+}
+
+.stage[data-floating='true'] .window {
+  transition: box-shadow 0.2s ease;
+}
+
+/* Lifted look while a window is dragged or resized. */
+.stage[data-floating='true'] .window[data-moving='true'] {
+  box-shadow:
+    0 0 0 1px rgb(var(--rgb-accent) / 0.45),
+    0 0 34px rgb(var(--rgb-accent) / 0.22),
+    0 28px 60px rgb(0 0 0 / 0.55);
+  user-select: none;
+}
+
+.resize {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.resize[data-edge='e'] {
+  top: 0;
+  right: 0;
+  bottom: 14px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.resize[data-edge='s'] {
+  right: 14px;
+  bottom: 0;
+  left: 0;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.resize[data-edge='se'] {
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 0 55%,
+    rgb(var(--rgb-accent) / 0.55) 55% 62%,
+    transparent 62% 72%,
+    rgb(var(--rgb-accent) / 0.55) 72% 79%,
+    transparent 79%
+  );
+  opacity: 0.6;
+}
+
+.resize[data-edge='se']:hover,
+.window[data-moving='true'] .resize[data-edge='se'] {
+  opacity: 1;
 }
 
 .stage[data-floating='true'] .window {
@@ -44,7 +127,7 @@
 .titleBar {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
   flex-shrink: 0;
   min-height: 48px;
   padding: 8px 10px;
@@ -70,7 +153,7 @@
   font-size: clamp(0.92rem, 1.3vw, 1.2rem);
   font-style: var(--title-style);
   font-weight: 850;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 :global([data-theme='neon']) .title,
@@ -96,9 +179,11 @@
 }
 
 .control {
-  flex: 0 0 33px;
-  height: 33px;
+  flex: 0 0 28px;
+  height: 28px;
+  padding: 0;
   border-radius: 6px;
+  font-size: 0.8rem;
   font-weight: 700;
 }
 
@@ -113,6 +198,13 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--c-cyan-dim) transparent;
+}
+
+/* The forecast chart grows with its window, so the body hands it the full height instead of scrolling. */
+.window[id='forecast'] .body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .window[data-collapsed='true'] .body {
@@ -154,13 +246,20 @@
   color: var(--c-cyan);
 }
 
+.dockButton[data-closed='true'] {
+  border-color: var(--c-cyan);
+  background: rgb(var(--rgb-accent) / 0.22);
+  box-shadow: inset 0 -3px 0 var(--c-cyan);
+}
+
 @media (min-width: 720px) and (max-width: 1071px) {
   .stage[data-floating='false'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .stage[data-floating='false'] .window[id='run'],
-  .stage[data-floating='false'] .window[id='history'] {
+  .stage[data-floating='false'] .window[id='history'],
+  .stage[data-floating='false'] .window[id='forecast'] {
     grid-column: 1 / -1;
   }
 }

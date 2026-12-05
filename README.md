@@ -35,14 +35,16 @@ replay against the parent block.
 
 ## Layout
 
-| Path               | Contents                                                                                            |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `contracts/`       | ERC-8226 RAMS contracts, `StandaloneExecutor` and factory, deploy script, deployed addresses        |
-| `packages/sim/`    | Request validation and the Forge adapter for the goal-first transfer preview.                       |
-| `packages/shared/` | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
-| `apps/agent/`      | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
-| `apps/web/`        | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                        |
-| `docs/`            | Plan, AI usage disclosure                                                                           |
+| Path                 | Contents                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `contracts/`         | ERC-8226 RAMS contracts, `StandaloneExecutor` and factory, deploy script, deployed addresses        |
+| `packages/sim/`      | Request validation and the Forge adapter for the goal-first transfer preview.                       |
+| `packages/forecast/` | Price forecasts: real Chainlink history, baseline and TimesFM models, lenses, committed snapshots   |
+| `tools/timesfm/`     | Local TimesFM 2.5 sidecar (Python, loopback only)                                                   |
+| `packages/shared/`   | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
+| `apps/agent/`        | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
+| `apps/web/`          | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                        |
+| `docs/`              | Plan, AI usage disclosure                                                                           |
 
 ## Requirements
 
@@ -101,6 +103,58 @@ Hedera Testnet: keep `PRINCIPAL_ADDRESS` set to the principal's EOA, set `KAI_DE
 holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`. See the
 [integration plan](docs/PLAN.md#integration-status).
 
+## Mainnet fork mode
+
+Runs Kai on a local fork of Ethereum mainnet with RAMS deployed on top, so the agent works with real USDC, WETH,
+Uniswap v3 pools and prices. Nothing touches mainnet. Put a mainnet RPC URL in `apps/agent/.env.fork` (never commit it;
+a provider key with archive access keeps a pinned block working):
+
+```bash
+KAI_ENV_FILE=.env.fork pnpm fork
+```
+
+`pnpm fork` starts Anvil at the latest block (or `FORK_BLOCK_NUMBER`) with chain id 31337 and clears the mainnet
+EIP-7702 delegations of Anvil's development accounts. It deploys RAMS, then verifies USDC, WETH, SwapRouter02, QuoterV2,
+the USDC/WETH 0.05% pool and the Chainlink ETH/USD feed on-chain. It writes them to `contracts/deployments/31337.json`,
+funds the principal with 100,000 USDC and 50 WETH, and grants the treasury-only mandate on USDC (1,000 per transaction,
+5,000 in total). It prints the agent env for the fork and keeps running until Ctrl-C. Start the agent with that env
+(`KAI_ENV_FILE=.env.fork pnpm dev`) and rehearse with "Send 100 USDC to the treasury, then try to send 1500 USDC."
+
+Prices are frozen at the fork block. `pnpm fork:move-price <percent>` moves the pool's ETH price by that percentage with
+one swap from an impersonated account, for example `5` or `-10`. The Chainlink feed does not move with it.
+
+On-chain test on a fork: `KAI_E2E_FORK_RPC_URL=<mainnet RPC> pnpm --filter @kai/agent test` (optional
+`KAI_E2E_FORK_BLOCK`). Like the Anvil suite, it rewrites `contracts/deployments/31337.json`.
+
+## Forecasts
+
+Forecasts are data, not live calls: `pnpm forecast` freezes a quantile forecast (p10 / p50 / p90) into a JSON snapshot
+under `packages/forecast/snapshots/`, and the agent and dashboard only read snapshots. The committed snapshots let the
+demo run without Python.
+
+The history is real: the Chainlink ETH / USD rounds on Ethereum mainnet, the price behind the Uniswap Swap skill's
+USDC → WETH pair. Rounds never change once written, so they are read at the latest block of a plain (non-archive) RPC
+and cut at the fork block from `contracts/deployments/31337.json`, then held on an hourly grid. Each snapshot records the
+feed, the round range and the cut-off block in `source`.
+
+```bash
+FORECAST_RPC_URL=<mainnet RPC> pnpm forecast               # baseline model (log-normal walk), no dependencies
+pnpm forecast:setup                                        # once: Python 3.11 venv with TimesFM (needs uv)
+pnpm forecast:serve                                        # sidecar on 127.0.0.1:4811; first run downloads ~800 MB
+FORECAST_RPC_URL=<mainnet RPC> pnpm forecast --model timesfm-2.5
+```
+
+Options: `--days` of history (default 30), `--horizon` in hours (default 48), `--until-block` to cut at another block.
+`FORK_RPC_URL` from `apps/agent/.env` (or `KAI_ENV_FILE`) works too. Only TimesFM 2.5 is used: its weights are
+Apache-2.0, while TimesFM 3.0 weights are non-commercial. The sidecar binds loopback only and the client refuses any
+non-loopback URL, so price history never leaves the machine. Forecasts are scenario inputs, not advice.
+
+The agent reads them too. In the Uniswap Swap skill, `get_forecast` returns where the live pool price sits in each
+snapshot's band now and at the horizon, so the model can size a swap; the swap mandate still decides. `POST
+/forecasts/preview` turns a lens (median, bear, bull, fan, break) into the swaps a dip-buying agent would make (500 USDC
+per step plus 250 per 1 % drop) and replays them on RAMS with caps suggested from the forecast (`tight` on the median,
+`buffered` also covering the bear band), so you see which swaps the mandate would block before any run.
+
 ## Web app (`apps/web`)
 
 See the [dashboard README](apps/web/README.md) for setup and the [operator guide](docs/DASHBOARD_OPERATOR_GUIDE.md) for the demo walkthrough and verification record.
@@ -137,7 +191,10 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                             |
 | `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                          |
 | `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances            |
+| `GET /mandates`                          | Every existing mandate of the agent (deployment tokens and the Uniswap router), labelled and enriched like `GET /mandate`                         |
 | `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                                  |
+| `GET /forecasts`                         | Bearer token. Committed forecast snapshots with a summary, and where the live Uniswap pool price sits in each band                                |
+| `POST /forecasts/preview`                | Bearer token. `{ snapshotId, lens, sizing?, limits? }`: replays the swaps a forecast lens implies on the real RAMS contracts (sim), per swap      |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
 `refillPeriod` is in seconds. A capacity equal to `UNLIMITED_CAPACITY` from `@kai/shared` means the bucket is unlimited.
@@ -173,6 +230,19 @@ Set `KAI_SKILL=treasury-transfer` in the agent environment to use the same `KAI_
 `TREASURY_ADDRESS` as the demo bootstrap. The agent can read the mandate and executor balance for that token
 and transfer it to the configured treasury. Each transfer still goes through the RAMS execution path.
 Run once and the interval trigger both use the configured skill. Skill selection is deployment-wide.
+
+## Uniswap Swap skill
+
+Set `KAI_SKILL=uniswap-swap` on a fork deployment (`pnpm fork`) to let the agent swap one pair on Uniswap v3 through a
+second mandate. `pnpm fork` grants it on SwapRouter02: `exactInputSingle` only, with the sell token, buy token and
+recipient fixed, 5,000 USDC per swap and 20,000 in total, and an uncapped WETH inflow. The principal approves the
+router once during setup; the agent gets no approve permission. Router, quoter and tokens come from
+`contracts/deployments/31337.json`; `KAI_SWAP_TOKEN_IN`, `KAI_SWAP_TOKEN_OUT`, `KAI_SWAP_FEE` and
+`KAI_SWAP_SLIPPAGE_BPS` override them.
+
+The swap tool quotes the pool with QuoterV2 and sets `amountOutMinimum` to the quote minus the slippage; the model never
+supplies a price. Rehearsal goal: "Swap 1000 USDC for WETH, then try to swap 20000 USDC." The first swap confirms at
+the pool price; the second is blocked with `OVER_TX_CAP`. The dashboard lists every mandate of the agent.
 
 ## Interval trigger
 

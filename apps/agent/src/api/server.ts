@@ -5,6 +5,7 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import { formatUnits, getAddress, isAddress, maxUint256, toFunctionSelector, type Address } from 'viem';
 import { z } from 'zod';
+import { FORECAST_LENSES, SIZING_POLICIES, type ForecastSnapshot } from '@kai/forecast';
 import type { KaiEvent } from '@kai/shared';
 import { TransferReplayError, transferPreviewSchema, type TransferPreview, type TransferTimeline } from '@kai/sim';
 import type { IntervalTriggerStatus } from '../agent/intervalTrigger.ts';
@@ -15,6 +16,13 @@ import type { HcsAuditService } from '../audit/hcs.ts';
 import type { MandateService, MandateView } from '../chain/mandate.ts';
 import type { TokenService } from '../chain/tokens.ts';
 import type { EventBus } from '../events/bus.ts';
+import {
+  forecastOutlook,
+  snapshotSummary,
+  swapPreviewInput,
+  swapPreviewResult,
+  type LiveMarket,
+} from '../forecast/outlook.ts';
 import { toJson } from '../json.ts';
 import type { Logger } from '../logger.ts';
 
@@ -26,8 +34,9 @@ export interface AppStatus {
   model: string;
   registry: Address | undefined;
   tokens: Record<string, Address>;
-  skill?: 'treasury-transfer' | null | undefined;
+  skill?: 'treasury-transfer' | 'uniswap-swap' | null | undefined;
   treasuryTransfer?: TreasuryTransferConfig | undefined;
+  uniswapSwap?: { router: Address; tokenIn: Address; tokenOut: Address; fee: number } | undefined;
   hcs?:
     | {
         enabled: boolean;
@@ -53,11 +62,34 @@ export interface AppDeps {
   replayTransfers?: (preview: TransferPreview) => Promise<TransferTimeline>;
   /** Live schedule state; absent when no interval trigger is configured. */
   intervalTrigger?: () => IntervalTriggerStatus;
+  /** Contracts the agent may hold a mandate on (tokens, venues), listed by GET /mandates. */
+  mandateTargets?: () => Array<{ target: Address; label: string }>;
+  /** Committed forecast snapshots and the live market they are compared with (GET /forecasts). */
+  forecasts?:
+    | {
+        snapshots: () => ForecastSnapshot[];
+        live: () => Promise<LiveMarket>;
+        /** Recipient of the replayed swap outflows in POST /forecasts/preview: the Uniswap router. */
+        previewRecipient: Address;
+      }
+    | undefined;
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
 
 const TRANSFER_SELECTOR = toFunctionSelector('transfer(address,uint256)').toLowerCase();
+
+const wholeUsdc = z.number().int().positive().max(1_000_000_000);
+const forecastPreviewSchema = z.strictObject({
+  snapshotId: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .max(60),
+  lens: z.enum(FORECAST_LENSES),
+  sizing: z.enum(SIZING_POLICIES).default('tight'),
+  /** Replay with these limits instead of the ones suggested from the forecast. Whole USDC. */
+  limits: z.strictObject({ maxPerSwap: wholeUsdc, maxCumulative: wholeUsdc }).optional(),
+});
 
 const runRequestSchema = z.object({
   goal: z.string().trim().min(1).max(4000),
@@ -351,6 +383,16 @@ export function createApp(deps: AppDeps): Hono {
     });
   });
 
+  app.get('/forecasts', async () => {
+    if (!deps.forecasts) return json({ error: 'No forecast snapshots are configured.' }, 503);
+    const snapshots = deps.forecasts.snapshots();
+    const live = await deps.forecasts.live();
+    return json({
+      outlook: forecastOutlook(snapshots, live),
+      snapshots: snapshots.map((snapshot) => ({ ...snapshot, summary: snapshotSummary(snapshot) })),
+    });
+  });
+
   let previewInProgress = false;
   app.post('/simulations/transfers', bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const denied = authorizeJson(c);
@@ -367,6 +409,32 @@ export function createApp(deps: AppDeps): Hono {
       // Forge and RPC errors can contain credentials and request data. Log only the failure phase.
       const phase = error instanceof TransferReplayError ? error.phase : 'unexpected';
       deps.logger?.warn({ phase }, 'transfer preview failed');
+      return json({ error: 'The transfer simulator could not complete the preview.' }, 503);
+    } finally {
+      previewInProgress = false;
+    }
+  });
+
+  app.post('/forecasts/preview', bodyLimit({ maxSize: 16 * 1024 }), async (c) => {
+    const denied = authorizeJson(c);
+    if (denied) return denied;
+    if (!deps.forecasts) return json({ error: 'No forecast snapshots are configured.' }, 503);
+    if (!deps.replayTransfers) return json({ error: 'The transfer simulator is disabled.' }, 503);
+    const request = forecastPreviewSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!request.success) return json({ error: z.prettifyError(request.error) }, 400);
+    const snapshot = deps.forecasts.snapshots().find((candidate) => candidate.id === request.data.snapshotId);
+    if (!snapshot) return json({ error: 'Unknown forecast snapshot.' }, 404);
+    if (previewInProgress) return json({ error: 'Another transfer preview is in progress.' }, 409);
+
+    const swapRequest = { ...request.data, snapshot, recipient: deps.forecasts.previewRecipient };
+    const input = swapPreviewInput(swapRequest);
+    previewInProgress = true;
+    try {
+      const timeline = await deps.replayTransfers(transferPreviewSchema.parse(input.preview));
+      return json(swapPreviewResult(swapRequest, input, timeline));
+    } catch (error) {
+      const phase = error instanceof TransferReplayError ? error.phase : 'unexpected';
+      deps.logger?.warn({ phase }, 'forecast preview failed');
       return json({ error: 'The transfer simulator could not complete the preview.' }, 503);
     } finally {
       previewInProgress = false;
@@ -410,6 +478,32 @@ export function createApp(deps: AppDeps): Hono {
       agent: getAddress(agent.toLowerCase()),
     });
     return json(await enrichMandateView(view, deps));
+  });
+
+  app.get('/mandates', async () => {
+    const { agent, principal } = deps.status;
+    if (!deps.mandate) {
+      return json({ error: 'No RAMS registry is configured for this chain.' }, 503);
+    }
+    if (!agent || !principal) {
+      return json({ error: 'The agent and principal addresses are not configured.' }, 400);
+    }
+    const mandate = deps.mandate;
+    const targets = [
+      ...new Map((deps.mandateTargets?.() ?? []).map((entry) => [entry.target.toLowerCase(), entry])).values(),
+    ];
+    const views = await Promise.all(
+      targets.map(async ({ target, label }) => ({
+        label,
+        view: await mandate.getMandate({ agent, principal, target }),
+      })),
+    );
+    const mandates = await Promise.all(
+      views
+        .filter(({ view }) => view.exists)
+        .map(async ({ label, view }) => ({ label, ...(await enrichMandateView(view, deps)) })),
+    );
+    return json({ mandates });
   });
 
   app.onError((error, c) => {

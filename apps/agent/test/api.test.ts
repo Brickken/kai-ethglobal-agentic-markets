@@ -535,6 +535,50 @@ describe('agent API', () => {
     });
   });
 
+  it('lists every existing mandate of the agent on GET /mandates, labelled and deduplicated', async () => {
+    const usdc = getAddress('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48');
+    const router = getAddress('0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45');
+    const weth = getAddress('0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2');
+    const view = (target: Address, exists: boolean) => ({
+      exists,
+      agent: getAddress(agent),
+      principal: getAddress(principal),
+      target,
+      validFrom: 0,
+      validUntil: 2_000_000_000,
+      revoked: false,
+      agentFrozen: false,
+      principalFrozen: false,
+      actions: [],
+      limits: [],
+    });
+    const getMandate = vi.fn(async ({ target }: { target: Address }) => view(target, target !== weth));
+    const app = createApp({
+      bus: new EventBus(),
+      runs: undefined,
+      mandate: { getMandate } as unknown as MandateService,
+      runApiToken,
+      corsOrigin: frontendOrigin,
+      status,
+      mandateTargets: () => [
+        { target: usdc, label: 'USDC' },
+        { target: weth, label: 'WETH' },
+        { target: router, label: 'Uniswap v3 SwapRouter02' },
+        { target: usdc, label: 'USDC again' },
+      ],
+    });
+
+    expect((await app.request('/mandates')).status).toBe(401);
+    const response = await app.request('/mandates', { headers: auth });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { mandates: Array<{ label: string; target: string }> };
+    expect(body.mandates.map(({ label, target }) => ({ label, target }))).toEqual([
+      { label: 'USDC again', target: usdc },
+      { label: 'Uniswap v3 SwapRouter02', target: router },
+    ]);
+    expect(getMandate).toHaveBeenCalledTimes(3);
+  });
+
   it('exposes authenticated POST /audit/retry and redacts audit_failed errors in dashboard reads', async () => {
     const bus = new EventBus();
     const retryPending = vi.fn(async () => ({ attempted: 1, published: 1, failed: 0, remaining: 0 }));

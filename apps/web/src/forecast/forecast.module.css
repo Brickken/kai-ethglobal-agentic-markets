@@ -1,0 +1,293 @@
+.forecast {
+  display: grid;
+  grid-template-rows: auto auto minmax(150px, 1fr) auto auto auto;
+  gap: 8px;
+  min-height: 0;
+  font-size: 0.8rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--c-cyan-dim);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.segment {
+  padding: 4px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--c-muted);
+  font: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.segment + .segment {
+  border-left: 1px solid rgb(var(--rgb-accent) / 0.25);
+}
+
+.segment[aria-checked='true'] {
+  background: rgb(var(--rgb-accent) / 0.2);
+  color: var(--c-text);
+}
+
+.segment:focus-visible,
+.replay:focus-visible {
+  outline: 2px solid var(--c-cyan);
+  outline-offset: 1px;
+}
+
+.replay {
+  padding: 5px 14px;
+  border: 1px solid var(--c-cyan);
+  border-radius: 999px;
+  background: rgb(var(--rgb-accent) / 0.14);
+  color: var(--c-text);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.replay:hover:not(:disabled) {
+  box-shadow: 0 0 18px rgb(var(--rgb-accent) / 0.4);
+}
+
+.replay:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.summary,
+.hint,
+.result p {
+  margin: 0;
+  color: var(--c-muted);
+  overflow-wrap: anywhere;
+}
+
+.result strong {
+  color: var(--c-text);
+}
+
+.chart {
+  position: relative;
+  min-height: 150px;
+  min-width: 0;
+}
+
+.chart svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.grid line {
+  stroke: rgb(var(--rgb-line) / 0.14);
+  stroke-width: 1;
+}
+
+.grid text {
+  fill: var(--c-muted);
+  font-size: 10px;
+}
+
+.grid .now {
+  stroke: rgb(var(--rgb-line) / 0.45);
+  stroke-dasharray: 3 3;
+}
+
+.band {
+  fill: rgb(var(--rgb-accent) / 0.16);
+  stroke: rgb(var(--rgb-accent) / 0.4);
+  stroke-width: 1;
+}
+
+.history,
+.median,
+.lens {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.history {
+  stroke: var(--c-text);
+}
+
+.median {
+  stroke: var(--c-cyan);
+  stroke-dasharray: 5 4;
+}
+
+.lens {
+  stroke: var(--c-amber);
+}
+
+.executed {
+  fill: var(--c-green);
+  stroke: var(--c-bg);
+  stroke-width: 2;
+}
+
+.blocked {
+  stroke: var(--c-red);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.pool {
+  fill: var(--c-bg);
+  stroke: var(--c-text);
+  stroke-width: 2;
+}
+
+.crosshair {
+  stroke: rgb(var(--rgb-line) / 0.6);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.tooltip {
+  position: absolute;
+  top: 6px;
+  display: grid;
+  gap: 2px;
+  padding: 6px 9px;
+  border: 1px solid rgb(var(--rgb-accent) / 0.45);
+  border-radius: 6px;
+  background: rgb(var(--rgb-deep) / 0.94);
+  color: var(--c-text);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-muted);
+  font-size: 0.72rem;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend li::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 2px;
+  background: var(--c-text);
+}
+
+.legend [data-mark='median']::before {
+  background: repeating-linear-gradient(90deg, var(--c-cyan) 0 5px, transparent 5px 8px);
+}
+
+.legend [data-mark='band']::before {
+  height: 10px;
+  border: 1px solid rgb(var(--rgb-accent) / 0.4);
+  background: rgb(var(--rgb-accent) / 0.16);
+}
+
+.legend [data-mark='lens']::before {
+  background: var(--c-amber);
+}
+
+.legend [data-mark='executed']::before,
+.legend [data-mark='pool']::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-green);
+}
+
+.legend [data-mark='pool']::before {
+  border: 2px solid var(--c-text);
+  background: var(--c-bg);
+}
+
+.legend [data-mark='blocked']::before {
+  content: '×';
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--c-red);
+  font-weight: 700;
+}
+
+.error {
+  margin: 0;
+  color: var(--c-amber);
+}
+
+.result {
+  display: grid;
+  gap: 6px;
+}
+
+.result summary {
+  color: var(--c-text);
+  cursor: pointer;
+}
+
+.table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+}
+
+.table th,
+.table td {
+  padding: 3px 6px;
+  border-bottom: 1px solid rgb(var(--rgb-line) / 0.12);
+  text-align: right;
+}
+
+.table th:first-child,
+.table td:first-child,
+.table td:last-child,
+.table th:last-child {
+  text-align: left;
+}
+
+.table tr[data-status='blocked'] td:last-child {
+  color: var(--c-red);
+}
+
+@media (forced-colors: active) {
+  .band {
+    fill: none;
+    stroke: CanvasText;
+  }
+}
+
+/* Docked in the bottom row the window is short: keep the chart, drop the one-line summary (the tooltip has it). */
+@container (max-width: 900px) {
+  .summary {
+    display: none;
+  }
+}

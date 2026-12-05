@@ -56,6 +56,7 @@ export function DashboardPanels({
   consoleSnapshot,
   runControls,
   history,
+  forecast,
   timelineStatus,
 }: {
   overview: ReactNode;
@@ -65,6 +66,7 @@ export function DashboardPanels({
   consoleSnapshot?: IConsoleSnapshot;
   runControls?: ReactNode;
   history?: ReactNode;
+  forecast?: ReactNode;
   timelineStatus?: ReactNode;
 }) {
   return (
@@ -89,6 +91,7 @@ export function DashboardPanels({
           mandate,
           schedule: schedule ?? <p>Connect an agent deployment to view the trigger.</p>,
           history: history ?? <p>Run history and transaction events will appear here.</p>,
+          forecast: forecast ?? <p>Connect an agent deployment with forecast snapshots to view scenarios.</p>,
           audit: audit ?? (
             <p>Audit messages will appear when HCS is configured and the agent publishes run evidence.</p>
           ),

@@ -9,6 +9,11 @@
   "scripts": {
     "dev": "pnpm --filter @kai/agent dev",
     "start": "pnpm --filter @kai/agent start",
+    "fork": "pnpm --filter @kai/agent fork",
+    "fork:move-price": "pnpm --filter @kai/agent fork:move-price",
+    "forecast": "pnpm --filter @kai/forecast forecast",
+    "forecast:setup": "uv venv --python 3.11 tools/timesfm/.venv && uv pip install --python tools/timesfm/.venv -r tools/timesfm/requirements.txt",
+    "forecast:serve": "tools/timesfm/.venv/bin/python tools/timesfm/server.py",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "contracts:build": "forge build --root contracts",
