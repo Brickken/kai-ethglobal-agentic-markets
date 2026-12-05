@@ -52,10 +52,10 @@ function displayChainTime(seconds: number) {
   return Number.isFinite(date.getTime()) ? date.toISOString() : `${seconds} (Unix seconds)`;
 }
 
-function describeMandate(mandate: AgentMandate, chainTimestamp: number | undefined): IDetail[] {
+function describeMandate(mandate: AgentMandate, fallbackTimestamp: number | undefined): IDetail[] {
   if (!mandate.exists) return [{ label: 'Status', value: 'No mandate granted' }];
   const rows: IDetail[] = [
-    { label: 'Status', value: mandateStatus(mandate, chainTimestamp) },
+    { label: 'Status', value: mandateStatus(mandate, mandate.chainTimestamp ?? fallbackTimestamp) },
     { label: 'Contract', value: mandate.target },
   ];
   if (mandate.validFrom) rows.push({ label: 'Valid from', value: displayChainTime(mandate.validFrom) });
@@ -113,10 +113,11 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
     readAgentMandates(),
     readAgentForecasts(),
   ]);
-  const reportedTimestamp = mandate?.ok ? mandate.data.chainTimestamp : undefined;
-  const needsFallback = mandate?.ok && reportedTimestamp === undefined;
+  const listed = mandateList.ok ? mandateList.data.mandates : [];
+  const shown = mandate?.ok ? [mandate.data, ...listed] : listed;
+  const needsFallback = shown.some((entry) => entry.chainTimestamp === undefined);
   if (!needsFallback) fallbackClock.abort();
-  const chainTimestamp = needsFallback ? await fallbackTimestamp : reportedTimestamp;
+  const chainTimestamp = needsFallback ? await fallbackTimestamp : undefined;
   const audit = health.data.hcs;
   const mandateRows = mandate?.ok ? describeMandate(mandate.data, chainTimestamp) : undefined;
   const targetLimit =
@@ -128,7 +129,6 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   let mandatePanel = <p>Configure a demo token in the agent deployment to look up its mandate.</p>;
   if (mandateRows) mandatePanel = <Details rows={mandateRows} />;
   if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
-  const listed = mandateList.ok ? mandateList.data.mandates : [];
   const extraMandates = otherMandates(listed, mandate?.ok ? mandate.data.target : undefined);
   if (extraMandates.length > 0) {
     mandatePanel = (
