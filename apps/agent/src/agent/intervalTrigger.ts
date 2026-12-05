@@ -22,7 +22,7 @@ export function startIntervalTrigger(options: {
   let nextRunAt = Date.now() + intervalMs;
 
   async function tick(): Promise<void> {
-    nextRunAt += intervalMs;
+    nextRunAt = Date.now() + intervalMs;
     if (admitting || controller.signal.aborted) return;
     admitting = true;
     try {
