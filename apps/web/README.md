@@ -47,6 +47,16 @@ reads history during recovery and only submits a new goal when the operator expl
 
 Run the frontend regression tests with `pnpm --filter @kai/web test`.
 
+## Forecast scenarios
+
+The **Forecast** window reads the agent's committed snapshots through `/api/kai/forecasts`: 96 hours of Chainlink
+ETH / USD history, then the model's p10–p90 band and median, with the live Uniswap pool price when the fork can read it.
+Pick a model, a lens (median, bear, bull, fan, break) and tight or buffered caps, then **Replay on RAMS**: the server
+posts to `/api/kai/forecasts/preview` (operator session, dashboard origin, JSON), the agent replays the lens's swaps on
+the real RAMS contracts in forge, and the chart marks each swap executed (●) or blocked (×) with its reason. Hover for
+values; **Swap table** lists every step. Maximize the window for the full chart. Forecasts are scenario inputs, not
+advice.
+
 ## Rehearse scheduled runs on Anvil
 
 Configure the **Node agent** with `KAI_TRIGGER_INTERVAL_MS` and `KAI_TRIGGER_GOAL`. Use the

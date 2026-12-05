@@ -6,7 +6,9 @@ import {
   readAgentMandate,
   readAgentMandates,
 } from '@/server/agentReads';
+import { readAgentForecasts } from '@/server/agentForecasts';
 import { readChainTimestamp } from '@/server/chainClock';
+import { ForecastTimeline } from '@/forecast/ForecastTimeline';
 import { mandateStatus } from './mandateStatus';
 import { ScheduleDetails } from '@/schedule/ScheduleDetails';
 import { RunAudit } from '@/audit/RunAudit';
@@ -106,7 +108,11 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
 
   const fallbackClock = new AbortController();
   const fallbackTimestamp = readChainTimestamp(health.data.chainId, fallbackClock.signal);
-  const [mandate, mandateList] = await Promise.all([loadMandate(health.data), readAgentMandates()]);
+  const [mandate, mandateList, forecasts] = await Promise.all([
+    loadMandate(health.data),
+    readAgentMandates(),
+    readAgentForecasts(),
+  ]);
   const reportedTimestamp = mandate?.ok ? mandate.data.chainTimestamp : undefined;
   const needsFallback = mandate?.ok && reportedTimestamp === undefined;
   if (!needsFallback) fallbackClock.abort();
@@ -191,6 +197,9 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
         }
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
+        forecast={
+          forecasts.ok ? <ForecastTimeline initial={forecasts.data} /> : <p role="status">{forecasts.message}</p>
+        }
         overview={<NetworkDetails health={health.data} />}
         schedule={
           <ScheduleDetails

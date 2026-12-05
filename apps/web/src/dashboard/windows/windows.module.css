@@ -200,6 +200,13 @@
   scrollbar-color: var(--c-cyan-dim) transparent;
 }
 
+/* The forecast chart grows with its window, so the body hands it the full height instead of scrolling. */
+.window[id='forecast'] .body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .window[data-collapsed='true'] .body {
   display: none;
 }
@@ -251,7 +258,8 @@
   }
 
   .stage[data-floating='false'] .window[id='run'],
-  .stage[data-floating='false'] .window[id='history'] {
+  .stage[data-floating='false'] .window[id='history'],
+  .stage[data-floating='false'] .window[id='forecast'] {
     grid-column: 1 / -1;
   }
 }

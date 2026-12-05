@@ -4,13 +4,24 @@ import { z } from 'zod';
 
 export type AgentRead<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
 
-type AgentPath = '/health' | '/mandate' | '/mandates' | '/runs' | `/runs/${string}` | '/events' | '/events/stream';
+type AgentPath =
+  | '/health'
+  | '/mandate'
+  | '/mandates'
+  | '/runs'
+  | `/runs/${string}`
+  | '/events'
+  | '/events/stream'
+  | '/forecasts'
+  | '/forecasts/preview';
 
 interface AgentRequest {
   query?: URLSearchParams;
   signal?: AbortSignal;
   lastEventId?: string;
   body?: string;
+  /** Overrides the default 8 s timeout, e.g. for a simulator replay. */
+  timeoutMs?: number;
 }
 
 const config = z
@@ -35,7 +46,7 @@ export async function requestAgent(path: AgentPath, options: AgentRequest = {}):
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (streaming && options.lastEventId !== undefined) headers.set('Last-Event-ID', options.lastEventId);
   // Reopen streams periodically so long-lived connections revalidate the operator session.
-  const timeout = AbortSignal.timeout(streaming ? 120_000 : 8_000);
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? (streaming ? 120_000 : 8_000));
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 
   try {
