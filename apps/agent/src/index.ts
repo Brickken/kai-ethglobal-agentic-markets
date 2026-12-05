@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
+import { readSnapshots, type ForecastSnapshot } from '@kai/forecast';
 import { replayTransfers } from '@kai/sim';
 import { serve } from '@hono/node-server';
 import { hederaMirrorNodeUrl, standaloneExecutorFactoryAbi, supportsEip7702 } from '@kai/shared';
 import { isAddressEqual, type Address } from 'viem';
-import { quoteExactInputSingle } from './actions/uniswapV3.ts';
+import { quoteExactInputSingle, readPoolEthUsd } from './actions/uniswapV3.ts';
 import type { UniswapSwapConfig } from './agent/skills/uniswapSwap.ts';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
@@ -16,12 +17,14 @@ import { createApp } from './api/server.ts';
 import { HcsAuditService, HieroHcsPublisher } from './audit/hcs.ts';
 import { createChainContext } from './chain/clients.ts';
 import { loadDeployments } from './chain/deployments.ts';
+import { WETH_USDC_POOL } from './chain/mainnet.ts';
 import { ExecutionService } from './chain/execution.ts';
 import { HederaMirrorClient } from './chain/hederaMirror.ts';
 import { MandateService } from './chain/mandate.ts';
 import { TokenService } from './chain/tokens.ts';
 import { loadConfig, repoRoot } from './config.ts';
 import { EventBus } from './events/bus.ts';
+import { forecastOutlook, type LiveMarket } from './forecast/outlook.ts';
 import { JsonlEventStore } from './events/store.ts';
 import { createLogger } from './logger.ts';
 
@@ -75,6 +78,27 @@ if (config.swap) {
     };
   }
 }
+
+// Forecasts: committed snapshots (pnpm forecast), compared with the live price of the pool the swap skill trades in.
+let snapshots: ForecastSnapshot[] = [];
+try {
+  snapshots = readSnapshots();
+} catch (error) {
+  logger.warn({ err: error }, 'Forecast snapshots could not be read; forecasts are disabled');
+}
+const forecastPool = deployment?.uniswapV3?.pools[WETH_USDC_POOL];
+async function liveMarket(): Promise<LiveMarket> {
+  const block = await chain.publicClient.getBlock();
+  // A pool read can fail on a fork whose upstream RPC no longer serves the fork block; the band is still useful.
+  const poolPrice = forecastPool
+    ? await readPoolEthUsd(chain.publicClient, forecastPool).catch((error: unknown) => {
+        logger.warn({ err: error }, 'Pool price for the forecast outlook is unavailable');
+        return undefined;
+      })
+    : undefined;
+  return { chainTime: Number(block.timestamp), poolPrice };
+}
+const forecastsEnabled = snapshots.length > 0;
 
 const disabledReason = !deployment
   ? `No deployment for chain ${config.chainId} in ${config.deploymentsDir}. Run the Foundry deploy script first.`
@@ -133,6 +157,7 @@ if (
     tokens: tokens.known,
     treasuryTransfer: config.treasuryTransfer,
     uniswapSwap,
+    forecasts: forecastsEnabled,
     venues:
       !config.treasuryTransfer && !uniswapSwap && config.uniswapV3SwapRouter
         ? [`Uniswap v3 SwapRouter02: ${config.uniswapV3SwapRouter}`]
@@ -154,6 +179,7 @@ if (
       ? (params: { tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint }) =>
           quoteExactInputSingle(chain.publicClient, { quoter: uniswapSwap.quoter, ...params })
       : undefined,
+    forecastOutlook: forecastsEnabled ? async () => forecastOutlook(snapshots, await liveMarket()) : undefined,
   };
   const runner = new ClaudeGoalRunner({
     client: new Anthropic(),
@@ -198,6 +224,16 @@ const app = createApp({
     : {}),
   ...(config.runApiToken ? { runApiToken: config.runApiToken } : {}),
   intervalTrigger: () => trigger?.status() ?? { status: 'disabled' },
+  ...(forecastsEnabled
+    ? {
+        forecasts: {
+          snapshots: () => snapshots,
+          live: liveMarket,
+          // The simulator uses its own fixture; the router is only the allowed recipient of the replayed outflows.
+          previewRecipient: deployment?.uniswapV3?.swapRouter02 ?? '0x0000000000000000000000000000000000000020',
+        },
+      }
+    : {}),
   mandateTargets: () => [
     ...Object.entries(tokens.known).map(([symbol, target]) => ({ target, label: symbol })),
     ...(deployment?.uniswapV3 ? [{ target: deployment.uniswapV3.swapRouter02, label: 'Uniswap v3 SwapRouter02' }] : []),

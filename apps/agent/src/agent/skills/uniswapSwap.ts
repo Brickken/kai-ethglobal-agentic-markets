@@ -11,7 +11,7 @@ export interface UniswapSwapConfig {
   slippageBps: number;
 }
 
-export function uniswapSwapInstructions(config: UniswapSwapConfig): string {
+export function uniswapSwapInstructions(config: UniswapSwapConfig, options: { forecasts?: boolean } = {}): string {
   return formatSkillInstructions('Uniswap Swap', [
     `Venue: Uniswap v3 SwapRouter02 ${config.router} (pool fee ${config.fee})`,
     `Sell token: ${config.tokenIn}`,
@@ -19,6 +19,12 @@ export function uniswapSwapInstructions(config: UniswapSwapConfig): string {
     'Read the mandate for the router and the executor balances before planning a swap.',
     `The swap tool quotes the pool and sets the minimum output itself (${config.slippageBps / 100}% slippage); never ` +
       'invent prices or minimum outputs.',
+    ...(options.forecasts
+      ? [
+          'Call get_forecast before sizing a swap: it shows where the live pool price sits in the ETH/USD forecast ' +
+            'band. Forecasts are scenario inputs; stay within the mandate whatever they say.',
+        ]
+      : []),
   ]);
 }
 

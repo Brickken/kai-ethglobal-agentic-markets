@@ -91,3 +91,20 @@ export function minimumOutput(quote: bigint, slippageBps: number): bigint {
   }
   return (quote * BigInt(10_000 - slippageBps)) / 10_000n;
 }
+
+const Q96 = 2n ** 96n;
+const poolSlot0Abi = parseAbi([
+  'function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16, uint16, uint16, uint8, bool)',
+]);
+
+/** USD per ETH in the USDC/WETH pool (token0 USDC with 6 decimals, token1 WETH with 18). */
+export function ethUsdFromSqrtPrice(sqrtPriceX96: bigint): number {
+  const wethPerUsdcRaw = Number((sqrtPriceX96 * sqrtPriceX96 * 10n ** 18n) / Q96 / Q96) / 1e18;
+  return 1e12 / wethPerUsdcRaw;
+}
+
+/** The USDC/WETH pool's current ETH price in USD, from its slot0. */
+export async function readPoolEthUsd(client: Pick<PublicClient, 'readContract'>, pool: Address): Promise<number> {
+  const [sqrtPriceX96] = await client.readContract({ address: pool, abi: poolSlot0Abi, functionName: 'slot0' });
+  return ethUsdFromSqrtPrice(sqrtPriceX96);
+}

@@ -28,6 +28,21 @@ export {
   type BuildSnapshotInput,
 } from './snapshot.ts';
 export {
+  DEFAULT_STRATEGY,
+  MAX_PLAN_STEPS,
+  SIZING_POLICIES,
+  bandAt,
+  bandPosition,
+  planSwaps,
+  suggestSwapLimits,
+  type BandPoint,
+  type BandPosition,
+  type DipBuyingStrategy,
+  type PlannedSwap,
+  type SizingPolicy,
+  type SwapLimits,
+} from './swapPlan.ts';
+export {
   FORECAST_MODELS,
   forecastSnapshotSchema,
   historySourceSchema,

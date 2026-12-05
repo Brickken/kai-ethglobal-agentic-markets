@@ -149,6 +149,12 @@ Options: `--days` of history (default 30), `--horizon` in hours (default 48), `-
 Apache-2.0, while TimesFM 3.0 weights are non-commercial. The sidecar binds loopback only and the client refuses any
 non-loopback URL, so price history never leaves the machine. Forecasts are scenario inputs, not advice.
 
+The agent reads them too. In the Uniswap Swap skill, `get_forecast` returns where the live pool price sits in each
+snapshot's band now and at the horizon, so the model can size a swap; the swap mandate still decides. `POST
+/forecasts/preview` turns a lens (median, bear, bull, fan, break) into the swaps a dip-buying agent would make (500 USDC
+per step plus 250 per 1 % drop) and replays them on RAMS with caps suggested from the forecast (`tight` on the median,
+`buffered` also covering the bear band), so you see which swaps the mandate would block before any run.
+
 ## Web app (`apps/web`)
 
 See the [dashboard README](apps/web/README.md) for setup and the [operator guide](docs/DASHBOARD_OPERATOR_GUIDE.md) for the demo walkthrough and verification record.
@@ -187,6 +193,8 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 | `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances            |
 | `GET /mandates`                          | Every existing mandate of the agent (deployment tokens and the Uniswap router), labelled and enriched like `GET /mandate`                         |
 | `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                                  |
+| `GET /forecasts`                         | Bearer token. Committed forecast snapshots with a summary, and where the live Uniswap pool price sits in each band                                |
+| `POST /forecasts/preview`                | Bearer token. `{ snapshotId, lens, sizing?, limits? }`: replays the swaps a forecast lens implies on the real RAMS contracts (sim), per swap      |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
 `refillPeriod` is in seconds. A capacity equal to `UNLIMITED_CAPACITY` from `@kai/shared` means the bucket is unlimited.
