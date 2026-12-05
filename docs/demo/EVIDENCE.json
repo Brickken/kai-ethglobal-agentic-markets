@@ -1,0 +1,31 @@
+{
+  "ethereumFork": {
+    "network": 31337,
+    "mode": "model-fixture",
+    "localReceiptHash": "0xd9eb2d045ef70a3a2a86a25c917a27bdbddc55c3c3114ade0a3ebe1b19c51bd6",
+    "blockedStage": "preflight",
+    "blockedReason": "OVER_TX_CAP",
+    "forkBlock": 26565195,
+    "forecastSnapshotBlock": 26563968
+  },
+  "hederaTestnet": {
+    "network": "Hedera Testnet",
+    "topic": "0.0.11748361",
+    "success": {
+      "hash": "0xd86d4a2c734747940ebc2e22e1795abfa79d8329d8243b7d63ad2b7550a14e96",
+      "outcome": "SUCCESS"
+    },
+    "revert": {
+      "hash": "0xf9a6af4ab823b1b258a937fb6b71184de6521eb298fb20187112c65351ec3d09",
+      "outcome": "CONTRACT_REVERT_EXECUTED",
+      "reason": "OVER_TX_CAP"
+    },
+    "messages": [1, 2],
+    "treasuryBalanceKusd": 100,
+    "contractResults": [
+      "https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0xd86d4a2c734747940ebc2e22e1795abfa79d8329d8243b7d63ad2b7550a14e96",
+      "https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0xf9a6af4ab823b1b258a937fb6b71184de6521eb298fb20187112c65351ec3d09"
+    ],
+    "topicMessages": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11748361/messages?order=asc"
+  }
+}

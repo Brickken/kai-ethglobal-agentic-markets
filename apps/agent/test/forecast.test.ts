@@ -82,6 +82,13 @@ describe('forecast outlook', () => {
     const late = forecastOutlook(snapshots, { chainTime: timesfm.historyEnd + 10 * 24 * 3600 });
     expect(late.poolPrice).toBeNull();
     expect(late.forecasts.every((forecast) => forecast.now === null)).toBe(true);
+    const before = forecastOutlook([timesfm], { ...live, chainTime: timesfm.historyEnd - 1 });
+    expect(before.forecasts[0]?.now).toBeNull();
+    const after = forecastOutlook([timesfm], {
+      ...live,
+      chainTime: timesfm.historyEnd + timesfm.horizon * timesfm.tickHours * 3600 + 1,
+    });
+    expect(after.forecasts[0]?.now).toBeNull();
   });
 });
 

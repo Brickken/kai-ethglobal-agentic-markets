@@ -35,7 +35,7 @@ export const ANVIL_KEYS = {
 } as const satisfies Record<string, Hex>;
 
 export const FORK_CHAIN_ID = foundry.id;
-const foundryPath = [join(homedir(), '.foundry', 'bin'), process.env.PATH].join(':');
+const foundryPath = [process.env.PATH, join(homedir(), '.foundry', 'bin')].filter(Boolean).join(':');
 
 export interface AnvilFork {
   process: ChildProcess;
@@ -67,6 +67,8 @@ export async function startAnvilFork(options: {
       String(blockNumber),
       '--chain-id',
       String(FORK_CHAIN_ID),
+      '--hardfork',
+      'prague',
       '--port',
       String(port),
       ...(options.silent === false ? [] : ['--silent']),
