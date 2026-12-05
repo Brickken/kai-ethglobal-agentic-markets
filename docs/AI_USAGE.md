@@ -50,6 +50,10 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 | 2026-12-05 | Interval trigger status | Claude Code added the run origin to run records and `run_started` events, reported the interval trigger schedule on `GET /health`, and wrote the tests and API docs. | Pending team review |
 
+| 2026-12-05 | Ethereum fork and Uniswap Swap | Claude Code implemented the local Ethereum mainnet fork, Uniswap swap skill and router mandate, with fork integration coverage. | Pending team review |
+| 2026-12-05 | Forecast and dashboard replay | Claude Code added the Chainlink snapshots, TimesFM 2.5 sidecar, forecast tool, RAMS scenario replay and Forecast window. | Pending team review |
+| 2026-12-05 | Submission demo | Codex reviewed the branch and draft, fixed the forecast marker and fork compatibility, captured the dashboard on the local fork, checked Hedera's public receipts and HCS messages, and assembled the visual cut, slides and voiceover guide. ImageGen created the slide cover. | Pending team review |
+
 ## Inputs
 
 - The plan the team agreed: [`docs/PLAN.md`](PLAN.md).

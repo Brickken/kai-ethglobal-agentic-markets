@@ -12,6 +12,8 @@ web app talks to the agent service over HTTP and Server-Sent Events, and imports
 
 Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
 
+[Run the demo and see the evidence](docs/DEMO_GUIDE.md). The guide includes the video, slides and English voiceover.
+
 ## How it works
 
 1. **Mandate.** The principal is always its own EOA. On EIP-7702 chains the EOA delegates to the RAMS `AgentExecutor`
@@ -312,8 +314,11 @@ dependency. Use it when demonstrating replay against a pinned Ethereum block.
 
 ## Hackathon disclosure
 
-- **Before kickoff:** this PR carries forward the backend prototype from the earlier Kai repository. The source branch tip was
-  `7eadbc9fbdceba54b918ac9391b4163f9a8df22d`. The prototype commits date to December 3, 2026, from 09:50 to 12:45 CET.
+- **Before kickoff:** the earlier Kai backend prototype predates kickoff. Its source branch tip was
+  `7eadbc9fbdceba54b918ac9391b4163f9a8df22d`. Prototype commits date to December 3, 2026, from 09:50 to 12:45 CET.
   Imported commits retain their original author timestamps where cherry-picked.
-- **Eligibility:** the team must review what may be included with ETHGlobal before submitting for the Classic From Scratch track.
-- **AI usage:** see [`docs/AI_USAGE.md`](docs/AI_USAGE.md).
+- **Reused team work:** the `timeline-sim-next` themes, parallax, hourglass artwork, window interactions, forecast
+  baseline, lenses and swap-sizing logic.
+- **New work:** the submission demonstrates the operator dashboard, the fork and Uniswap skill, the Forecast replay, and Treasury Transfer with HCS receipt correlation on Hedera Testnet. The [AI usage log](docs/AI_USAGE.md) records the contributions and pending human review.
+- **Dependencies and data:** the project vendors the public ERC-8226 implementation. The Ethereum rehearsal uses Uniswap v3 contracts on the local fork. The forecast snapshots use public Chainlink ETH/USD rounds and TimesFM 2.5 weights under Apache-2.0. The forecast scenarios are illustrative.
+- **Track:** disclose the reused prototype and assets when submitting. Confirm the applicable Continuity track and partner eligibility with ETHGlobal before submission. [Event rules](https://ethglobal.com/events/agenticmarkets/info/details)
