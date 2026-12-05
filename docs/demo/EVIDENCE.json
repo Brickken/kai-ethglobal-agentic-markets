@@ -2,7 +2,7 @@
   "ethereumFork": {
     "network": 31337,
     "mode": "model-fixture",
-    "confirmed": "0xd9eb2d045ef70a3a2a86a25c917a27bdbddc55c3c3114ade0a3ebe1b19c51bd6",
+    "localReceiptHash": "0xd9eb2d045ef70a3a2a86a25c917a27bdbddc55c3c3114ade0a3ebe1b19c51bd6",
     "blockedStage": "preflight",
     "blockedReason": "OVER_TX_CAP",
     "forkBlock": 26565195,

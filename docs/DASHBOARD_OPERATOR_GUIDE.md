@@ -12,7 +12,7 @@ The dashboard shows the run, its transaction outcome and any HCS audit message.
 | **Terminal**                | Type `help`, `status`, `mandate` or `clear` in the CRT. Scroll inside the window for the goal editor and **Run once**. Use **Treasury Transfer** to prepare a goal for the configured token and treasury. |
 | **Overview**                | Check the chain, active deployment-wide skill, agent, principal and executor addresses.                                                                                                                   |
 | **RAMS · Mandate**          | Review the configured mandate, expiry, balances, per-transaction cap and remaining allowance. Open **Build a mandate** to inspect another contract and grant a scoped ERC-20 transfer permission.         |
-| **Forecast** | Inspect Chainlink history and the forecast band, then use Forge to replay the scenario's proposed USDC outflows under separate simulated RAMS caps. |
+| **Forecast**                | Inspect Chainlink history and the forecast band, then use Forge to replay the scenario's proposed USDC outflows under separate simulated RAMS caps.                                                       |
 | **Autonomous trigger**      | View schedule metadata when the agent reports it. The current agent starts its interval from environment configuration. Scheduled runs appear in history.                                                 |
 | **History & live timeline** | Choose a run and follow checks, transaction hashes, receipts and failure reasons. A run link preserves the selected run across reloads.                                                                   |
 | **HCS audit trail**         | Review audit messages for the selected run, including topic, sequence and explorer links. When the evidence API is available, Kai checks its report against the run’s receipts and HCS events.            |
@@ -20,8 +20,7 @@ The dashboard shows the run, its transaction outcome and any HCS audit message.
 Drag a desktop window by its title bar, or focus the bar and use the arrow keys. Use the caret, Enter or a
 double-click on the title bar to fold it. The dock reopens closed windows and restores the default layout.
 The layout is saved in the current browser. On narrow screens the windows stack in a scrollable column.
-Switch to **Dojo** to see two robots in the backdrop. Fold the windows for a clear view of the cartwheel.
-The robots stay still when the system requests reduced motion.
+Switch to **Dojo** to see the cobra backdrop. Kai skips the backdrop animation when the system requests reduced motion.
 
 ## Run the Anvil demo
 
