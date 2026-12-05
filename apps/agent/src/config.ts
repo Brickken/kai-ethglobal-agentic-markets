@@ -53,7 +53,7 @@ const envSchema = z.object({
   KAI_SKILL: z.enum(['treasury-transfer', 'uniswap-swap']).optional(),
   KAI_DEMO_TOKEN: addressSchema.optional(),
   TREASURY_ADDRESS: addressSchema.optional(),
-  KAI_MODEL: z.string().default('claude-opus-5-5'),
+  KAI_MODEL: z.string().default('claude-haiku-5-5'),
   KAI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
   KAI_MAX_ITERATIONS: z.coerce.number().int().positive().default(12),
   KAI_ENFORCEMENT_DEMO: booleanFromEnv.default(false),
