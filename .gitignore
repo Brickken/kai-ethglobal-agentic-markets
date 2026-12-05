@@ -19,3 +19,6 @@ contracts/deployments/31337.json
 .vercel/
 next-env.d.ts
 *.tsbuildinfo
+
+# Local TimesFM sidecar environment (pnpm forecast:setup)
+tools/timesfm/.venv/

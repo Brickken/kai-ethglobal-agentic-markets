@@ -35,14 +35,16 @@ replay against the parent block.
 
 ## Layout
 
-| Path               | Contents                                                                                            |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `contracts/`       | ERC-8226 RAMS contracts, `StandaloneExecutor` and factory, deploy script, deployed addresses        |
-| `packages/sim/`    | Request validation and the Forge adapter for the goal-first transfer preview.                       |
-| `packages/shared/` | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
-| `apps/agent/`      | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
-| `apps/web/`        | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                        |
-| `docs/`            | Plan, AI usage disclosure                                                                           |
+| Path                 | Contents                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `contracts/`         | ERC-8226 RAMS contracts, `StandaloneExecutor` and factory, deploy script, deployed addresses        |
+| `packages/sim/`      | Request validation and the Forge adapter for the goal-first transfer preview.                       |
+| `packages/forecast/` | Price forecasts: real Chainlink history, baseline and TimesFM models, lenses, committed snapshots   |
+| `tools/timesfm/`     | Local TimesFM 2.5 sidecar (Python, loopback only)                                                   |
+| `packages/shared/`   | ABIs (generated from the Foundry build), chains, mandate helpers, EIP-712 types, **event schema**   |
+| `apps/agent/`        | Agent service: Claude tool runner, tools, execution pipeline, event bus, HTTP API, bootstrap script |
+| `apps/web/`          | Next.js operator dashboard. See [Web app](#web-app-appsweb).                                        |
+| `docs/`              | Plan, AI usage disclosure                                                                           |
 
 ## Requirements
 
@@ -123,6 +125,29 @@ one swap from an impersonated account, for example `5` or `-10`. The Chainlink f
 
 On-chain test on a fork: `KAI_E2E_FORK_RPC_URL=<mainnet RPC> pnpm --filter @kai/agent test` (optional
 `KAI_E2E_FORK_BLOCK`). Like the Anvil suite, it rewrites `contracts/deployments/31337.json`.
+
+## Forecasts
+
+Forecasts are data, not live calls: `pnpm forecast` freezes a quantile forecast (p10 / p50 / p90) into a JSON snapshot
+under `packages/forecast/snapshots/`, and the agent and dashboard only read snapshots. The committed snapshots let the
+demo run without Python.
+
+The history is real: the Chainlink ETH / USD rounds on Ethereum mainnet, the price behind the Uniswap Swap skill's
+USDC → WETH pair. Rounds never change once written, so they are read at the latest block of a plain (non-archive) RPC
+and cut at the fork block from `contracts/deployments/31337.json`, then held on an hourly grid. Each snapshot records the
+feed, the round range and the cut-off block in `source`.
+
+```bash
+FORECAST_RPC_URL=<mainnet RPC> pnpm forecast               # baseline model (log-normal walk), no dependencies
+pnpm forecast:setup                                        # once: Python 3.11 venv with TimesFM (needs uv)
+pnpm forecast:serve                                        # sidecar on 127.0.0.1:4811; first run downloads ~800 MB
+FORECAST_RPC_URL=<mainnet RPC> pnpm forecast --model timesfm-2.5
+```
+
+Options: `--days` of history (default 30), `--horizon` in hours (default 48), `--until-block` to cut at another block.
+`FORK_RPC_URL` from `apps/agent/.env` (or `KAI_ENV_FILE`) works too. Only TimesFM 2.5 is used: its weights are
+Apache-2.0, while TimesFM 3.0 weights are non-commercial. The sidecar binds loopback only and the client refuses any
+non-loopback URL, so price history never leaves the machine. Forecasts are scenario inputs, not advice.
 
 ## Web app (`apps/web`)
 
