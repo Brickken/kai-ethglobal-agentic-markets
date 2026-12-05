@@ -247,7 +247,7 @@ describe('agent API', () => {
     }
   });
 
-  it('reports the interval trigger schedule on /health until it stops', async () => {
+  it('reports the interval trigger schedule on /health after a delayed tick and until it stops', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'));
     const bus = new EventBus();
@@ -281,6 +281,16 @@ describe('agent API', () => {
       expect(await health()).toEqual({ status: 'enabled', intervalMs: 60_000, nextRunAt: '2026-12-05T10:01:00.000Z' });
       await vi.advanceTimersByTimeAsync(60_000);
       expect(await health()).toEqual({ status: 'enabled', intervalMs: 60_000, nextRunAt: '2026-12-05T10:02:00.000Z' });
+
+      // Move the wall clock forward without delivering the missed interval callbacks.
+      vi.setSystemTime(new Date('2026-12-05T10:06:00.000Z'));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await health()).toEqual({
+        status: 'enabled',
+        intervalMs: 60_000,
+        nextRunAt: '2026-12-05T10:08:00.000Z',
+      });
+
       trigger.stop();
       expect(await health()).toEqual({ status: 'disabled' });
     } finally {
