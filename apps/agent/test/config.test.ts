@@ -78,3 +78,24 @@ describe('envFilePath', () => {
     expect(envFilePath({ KAI_ENV_FILE: '.env.fork' })).toBe(join(appRoot, '.env.fork'));
   });
 });
+
+describe('uniswap-swap skill', () => {
+  const base = { KAI_SKILL: 'uniswap-swap' };
+
+  it('needs no Treasury Transfer addresses and applies swap defaults', () => {
+    const config = parseConfig(base);
+    expect(config.skill).toBe('uniswap-swap');
+    expect(config.treasuryTransfer).toBeUndefined();
+    expect(config.swap).toEqual({ tokenIn: undefined, tokenOut: undefined, fee: 500, slippageBps: 50 });
+  });
+
+  it('accepts token overrides and rejects an unknown fee tier or excessive slippage', () => {
+    const tokenIn = '0x00000000000000000000000000000000000000a1';
+    expect(parseConfig({ ...base, KAI_SWAP_TOKEN_IN: tokenIn, KAI_SWAP_FEE: '3000' }).swap).toMatchObject({
+      tokenIn,
+      fee: 3000,
+    });
+    expect(() => parseConfig({ ...base, KAI_SWAP_FEE: '2500' })).toThrow();
+    expect(() => parseConfig({ ...base, KAI_SWAP_SLIPPAGE_BPS: '5000' })).toThrow();
+  });
+});

@@ -16,6 +16,9 @@ const healthSchema = z.object({
   tokens: z.record(z.string(), addressSchema).default({}),
   skill: z.string().nullable().optional(),
   treasuryTransfer: z.object({ token: addressSchema, recipient: addressSchema }).optional(),
+  uniswapSwap: z
+    .object({ router: addressSchema, tokenIn: addressSchema, tokenOut: addressSchema, fee: z.number().int() })
+    .optional(),
   hcs: z
     .object({
       enabled: z.boolean(),
@@ -58,10 +61,13 @@ const mandateSchema = z.object({
   ),
 });
 
+const mandateListSchema = z.object({ mandates: z.array(mandateSchema.extend({ label: z.string().max(80) })) });
+
 export type AgentHealth = z.infer<typeof healthSchema>;
+export type AgentMandateEntry = z.infer<typeof mandateListSchema>['mandates'][number];
 export type AgentMandate = z.infer<typeof mandateSchema>;
 async function readAgent<T>(
-  pathname: '/health' | '/mandate',
+  pathname: '/health' | '/mandate' | '/mandates',
   schema: z.ZodType<T>,
   target?: string,
 ): Promise<AgentRead<T>> {
@@ -83,3 +89,4 @@ async function readAgent<T>(
 
 export const readAgentHealth = () => readAgent('/health', healthSchema);
 export const readAgentMandate = (target?: string) => readAgent('/mandate', mandateSchema, target);
+export const readAgentMandates = () => readAgent('/mandates', mandateListSchema);

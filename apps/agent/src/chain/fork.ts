@@ -22,7 +22,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { deploymentSchema, type Deployment } from '@kai/shared';
 import { swapRouter02Abi } from '../actions/uniswapV3.ts';
-import { bootstrapPrincipal } from './bootstrap.ts';
+import { bootstrapPrincipal, grantSwapMandate } from './bootstrap.ts';
 import { createChainContext } from './clients.ts';
 import { verifyMainnetContracts, WETH_USDC_POOL } from './mainnet.ts';
 
@@ -139,8 +139,11 @@ export function updateDeployment(file: string, patch: Partial<Deployment>): Depl
   return next;
 }
 
-const testClient = (rpcUrl: string) => createTestClient({ chain: foundry, mode: 'anvil', transport: http(rpcUrl) });
-const localClient = (rpcUrl: string) => createPublicClient({ chain: foundry, transport: http(rpcUrl) });
+// A fork fetches untouched state from the remote RPC on first use, so local calls can take far longer than usual.
+const forkTransport = (rpcUrl: string) => http(rpcUrl, { timeout: 120_000 });
+const testClient = (rpcUrl: string) =>
+  createTestClient({ chain: foundry, mode: 'anvil', transport: forkTransport(rpcUrl) });
+const localClient = (rpcUrl: string) => createPublicClient({ chain: foundry, transport: forkTransport(rpcUrl) });
 
 /**
  * Sets an ERC-20 balance on a fork by writing the token's balance mapping. The mapping slot is found by probing:
@@ -173,8 +176,9 @@ export interface PreparedFork {
 
 /**
  * Prepares a running mainnet fork for Kai: clears the development accounts, deploys RAMS, verifies the mainnet
- * contracts and records them, funds the principal with real USDC and WETH, and grants the treasury-only transfer
- * mandate on USDC (1,000 per transaction, 5,000 in total by default).
+ * contracts and records them, funds the principal with real USDC and WETH, and grants two mandates: treasury-only
+ * transfers of USDC (1,000 per transaction, 5,000 in total) and USDC → WETH swaps on Uniswap v3 (5,000 per swap,
+ * 20,000 in total).
  */
 export async function prepareMainnetFork(options: {
   rpcUrl: string;
@@ -224,6 +228,18 @@ export async function prepareMainnetFork(options: {
     agent: accounts.agent,
     token: verified.tokens.USDC,
     treasury,
+    log,
+  });
+  await grantSwapMandate({
+    chain,
+    rpcUrl: options.rpcUrl,
+    deployment,
+    principal: privateKeyToAccount(ANVIL_KEYS.principal),
+    agent: accounts.agent,
+    executor: accounts.principal,
+    router: verified.uniswapV3.swapRouter02,
+    tokenIn: verified.tokens.USDC,
+    tokenOut: verified.tokens.WETH,
     log,
   });
   return { deployment, accounts, treasury };
@@ -277,12 +293,16 @@ export async function moveEthPrice(options: { rpcUrl: string; deployment: Deploy
     await test.setBalance({ address: PRICE_MOVER, value: parseEther('10') });
     const amountIn = zeroForOne ? parseUnits('1000000000', 6) : parseEther('1000000');
     await dealErc20(rpcUrl, tokenIn, PRICE_MOVER, amountIn);
-    const wallet = createWalletClient({ chain: foundry, transport: http(rpcUrl), account: PRICE_MOVER });
-    const confirm = async (hash: Hex) => {
+    const wallet = createWalletClient({ chain: foundry, transport: forkTransport(rpcUrl), account: PRICE_MOVER });
+    const confirm = async (step: string, hash: Hex) => {
       const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== 'success') throw new Error(`Price move transaction ${hash} reverted`);
+      if (receipt.status !== 'success') {
+        const tx = await client.getTransaction({ hash });
+        throw new Error(`Price move ${step} transaction ${hash} reverted (gas used ${receipt.gasUsed} of ${tx.gas})`);
+      }
     };
     await confirm(
+      'approve',
       await wallet.writeContract({
         address: tokenIn,
         abi: erc20Abi,
@@ -290,24 +310,26 @@ export async function moveEthPrice(options: { rpcUrl: string; deployment: Deploy
         args: [router, maxUint256],
       }),
     );
-    await confirm(
-      await wallet.writeContract({
-        address: router,
-        abi: swapRouter02Abi,
-        functionName: 'exactInputSingle',
-        args: [
-          {
-            tokenIn,
-            tokenOut,
-            fee,
-            recipient: PRICE_MOVER,
-            amountIn,
-            amountOutMinimum: 0n,
-            sqrtPriceLimitX96: target,
-          },
-        ],
-      }),
-    );
+    // Simulate first so a failure reports the revert reason instead of a bare reverted receipt.
+    const { request } = await client.simulateContract({
+      account: PRICE_MOVER,
+      address: router,
+      abi: swapRouter02Abi,
+      functionName: 'exactInputSingle',
+      args: [
+        {
+          tokenIn,
+          tokenOut,
+          fee,
+          recipient: PRICE_MOVER,
+          amountIn,
+          amountOutMinimum: 0n,
+          sqrtPriceLimitX96: target,
+        },
+      ],
+    });
+    // Fixed gas: estimates on a fork's cold state can fall short when the swap crosses many ticks.
+    await confirm('swap', await wallet.writeContract({ ...request, gas: 5_000_000n }));
   } finally {
     await test.stopImpersonatingAccount({ address: PRICE_MOVER });
   }

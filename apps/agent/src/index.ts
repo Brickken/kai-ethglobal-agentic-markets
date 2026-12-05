@@ -4,7 +4,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { replayTransfers } from '@kai/sim';
 import { serve } from '@hono/node-server';
 import { hederaMirrorNodeUrl, standaloneExecutorFactoryAbi, supportsEip7702 } from '@kai/shared';
-import type { Address } from 'viem';
+import { isAddressEqual, type Address } from 'viem';
+import { quoteExactInputSingle } from './actions/uniswapV3.ts';
+import type { UniswapSwapConfig } from './agent/skills/uniswapSwap.ts';
 import { ClaudeGoalRunner } from './agent/claudeRunner.ts';
 import { buildSystemPrompt } from './agent/prompt.ts';
 import { RunManager } from './agent/runs.ts';
@@ -52,15 +54,39 @@ if (config.hcs) {
   });
 }
 
+// Uniswap Swap skill: router and quoter come from the verified deployment, tokens default to its USDC and WETH.
+let uniswapSwap: UniswapSwapConfig | undefined;
+let swapUnavailable: string | undefined;
+if (config.swap) {
+  const venue = deployment?.uniswapV3;
+  const tokenIn = config.swap.tokenIn ?? deployment?.tokens.USDC;
+  const tokenOut = config.swap.tokenOut ?? deployment?.tokens.WETH;
+  if (!venue) swapUnavailable = 'KAI_SKILL=uniswap-swap needs a deployment with uniswapV3 (run pnpm fork).';
+  else if (!tokenIn || !tokenOut || isAddressEqual(tokenIn, tokenOut)) {
+    swapUnavailable = 'KAI_SKILL=uniswap-swap needs two different tokens (KAI_SWAP_TOKEN_IN, KAI_SWAP_TOKEN_OUT).';
+  } else {
+    uniswapSwap = {
+      router: venue.swapRouter02,
+      quoter: venue.quoterV2,
+      tokenIn,
+      tokenOut,
+      fee: config.swap.fee,
+      slippageBps: config.swap.slippageBps,
+    };
+  }
+}
+
 const disabledReason = !deployment
   ? `No deployment for chain ${config.chainId} in ${config.deploymentsDir}. Run the Foundry deploy script first.`
-  : !chain.agent
-    ? 'AGENT_PRIVATE_KEY is not set.'
-    : !config.principalAddress
-      ? 'PRINCIPAL_ADDRESS is not set.'
-      : !config.runApiToken
-        ? 'KAI_RUN_API_TOKEN is not set.'
-        : undefined;
+  : swapUnavailable
+    ? swapUnavailable
+    : !chain.agent
+      ? 'AGENT_PRIVATE_KEY is not set.'
+      : !config.principalAddress
+        ? 'PRINCIPAL_ADDRESS is not set.'
+        : !config.runApiToken
+          ? 'KAI_RUN_API_TOKEN is not set.'
+          : undefined;
 
 let executor: Address | undefined;
 if (deployment && config.principalAddress) {
@@ -75,7 +101,15 @@ if (deployment && config.principalAddress) {
 }
 
 let runs: RunManager | undefined;
-if (deployment && mandate && chain.agent && config.principalAddress && config.runApiToken && executor) {
+if (
+  deployment &&
+  mandate &&
+  chain.agent &&
+  config.principalAddress &&
+  config.runApiToken &&
+  executor &&
+  !swapUnavailable
+) {
   const principal = config.principalAddress;
   const execution = new ExecutionService({
     chain,
@@ -98,8 +132,9 @@ if (deployment && mandate && chain.agent && config.principalAddress && config.ru
     executor,
     tokens: tokens.known,
     treasuryTransfer: config.treasuryTransfer,
+    uniswapSwap,
     venues:
-      !config.treasuryTransfer && config.uniswapV3SwapRouter
+      !config.treasuryTransfer && !uniswapSwap && config.uniswapV3SwapRouter
         ? [`Uniswap v3 SwapRouter02: ${config.uniswapV3SwapRouter}`]
         : [],
   });
@@ -114,6 +149,11 @@ if (deployment && mandate && chain.agent && config.principalAddress && config.ru
     bus,
     treasuryTransfer: config.treasuryTransfer,
     uniswapV3SwapRouter: config.uniswapV3SwapRouter,
+    uniswapSwap,
+    quoteSwap: uniswapSwap
+      ? (params: { tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint }) =>
+          quoteExactInputSingle(chain.publicClient, { quoter: uniswapSwap.quoter, ...params })
+      : undefined,
   };
   const runner = new ClaudeGoalRunner({
     client: new Anthropic(),
@@ -158,6 +198,10 @@ const app = createApp({
     : {}),
   ...(config.runApiToken ? { runApiToken: config.runApiToken } : {}),
   intervalTrigger: () => trigger?.status() ?? { status: 'disabled' },
+  mandateTargets: () => [
+    ...Object.entries(tokens.known).map(([symbol, target]) => ({ target, label: symbol })),
+    ...(deployment?.uniswapV3 ? [{ target: deployment.uniswapV3.swapRouter02, label: 'Uniswap v3 SwapRouter02' }] : []),
+  ],
   status: {
     chainId: config.chainId,
     agent: chain.agent?.address,
@@ -168,6 +212,16 @@ const app = createApp({
     tokens: tokens.known,
     skill: config.skill ?? null,
     treasuryTransfer: config.treasuryTransfer,
+    ...(uniswapSwap
+      ? {
+          uniswapSwap: {
+            router: uniswapSwap.router,
+            tokenIn: uniswapSwap.tokenIn,
+            tokenOut: uniswapSwap.tokenOut,
+            fee: uniswapSwap.fee,
+          },
+        }
+      : {}),
     hcs: audit
       ? { enabled: true, topicId: audit.topicId, topicExplorerUrl: audit.topicExplorerUrl }
       : { enabled: false },

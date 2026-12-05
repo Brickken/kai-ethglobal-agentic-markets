@@ -54,6 +54,9 @@ KAI_SKILL=treasury-transfer
 KAI_DEMO_TOKEN=${deployment.tokens.USDC}
 TREASURY_ADDRESS=${treasury}
 
+For the Uniswap Swap skill use KAI_SKILL=uniswap-swap instead (USDC -> WETH on the 0.05% pool; router, quoter and
+tokens come from the deployment file). Rehearsal goal: "Swap 1000 USDC for WETH, then try to swap 20000 USDC."
+
 Move the ETH price with: pnpm fork:move-price <percent>
 Press Ctrl-C to stop the fork.`);
 } catch (error) {

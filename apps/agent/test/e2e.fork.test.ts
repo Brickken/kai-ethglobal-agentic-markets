@@ -1,13 +1,15 @@
 /**
  * End-to-end test on a mainnet fork, without the LLM: Anvil forks mainnet, RAMS is deployed on top, the mainnet
  * contracts are verified, the principal is funded with real USDC and gets the treasury mandate, then the agent's tools
- * run the Treasury Transfer rehearsal (100 confirms, 1,500 is blocked) and the price mover shifts the real pool.
+ * run the Treasury Transfer rehearsal (100 confirms, 1,500 is blocked), the Uniswap Swap rehearsal on the real pool
+ * (1,000 USDC confirms, 20,000 is blocked) and the price mover shifts the pool.
  * Opt-in: KAI_E2E_FORK_RPC_URL=<mainnet RPC> pnpm --filter @kai/agent test. Optional KAI_E2E_FORK_BLOCK pins the block.
  * Needs Foundry (anvil, forge) on PATH or in ~/.foundry/bin. It rewrites contracts/deployments/31337.json.
  */
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { erc20Abi, parseUnits, type Address } from 'viem';
+import { quoteExactInputSingle } from '../src/actions/uniswapV3.ts';
 import { createKaiTools } from '../src/agent/tools.ts';
 import { createChainContext, type ChainContext } from '../src/chain/clients.ts';
 import { ExecutionService } from '../src/chain/execution.ts';
@@ -92,10 +94,70 @@ describe.skipIf(!forkUrl)('on-chain path on a mainnet fork', { timeout: 180_000 
     expect((await usdcBalance(treasury)) - before).toBe(parseUnits('100', 6));
   });
 
+  it('swaps USDC for WETH on the real pool within the swap mandate and blocks an oversized swap', async () => {
+    const { accounts, deployment } = prepared;
+    const venue = deployment.uniswapV3!;
+    const mandate = new MandateService(chain.publicClient, deployment.agentMandate);
+    const tokens = new TokenService(chain.publicClient, deployment.tokens);
+    const bus = new EventBus();
+    const uniswapSwap = {
+      router: venue.swapRouter02,
+      quoter: venue.quoterV2,
+      tokenIn: MAINNET.USDC,
+      tokenOut: MAINNET.WETH,
+      fee: 500,
+      slippageBps: 50,
+    };
+    const tools = createKaiTools(
+      {
+        chainId: 31337,
+        agent: accounts.agent,
+        principal: accounts.principal,
+        executor: accounts.principal,
+        mandate,
+        execution: new ExecutionService({
+          chain,
+          mandate,
+          bus,
+          logger: createLogger('silent'),
+          enforcementDemo: false,
+          tokens,
+        }),
+        tokens,
+        bus,
+        uniswapSwap,
+        quoteSwap: (params) => quoteExactInputSingle(chain.publicClient, { quoter: venue.quoterV2, ...params }),
+      },
+      'swap',
+    );
+    expect(tools.map((tool) => tool.name)).toEqual(['get_mandate', 'get_balances', 'swap_exact_input']);
+    const swap = tools.find((tool) => tool.name === 'swap_exact_input')!;
+    const wethBalance = () =>
+      chain.publicClient.readContract({
+        address: MAINNET.WETH,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [accounts.principal],
+      });
+    const usdcBefore = await usdcBalance(accounts.principal);
+    const wethBefore = await wethBalance();
+
+    expect(await swap.run({ tokenIn: 'USDC', tokenOut: 'WETH', amountIn: '1000' })).toContain('"status":"EXECUTED"');
+    expect(usdcBefore - (await usdcBalance(accounts.principal))).toBe(parseUnits('1000', 6));
+    expect(await wethBalance()).toBeGreaterThan(wethBefore);
+
+    const blocked = await swap.run({ tokenIn: 'USDC', tokenOut: 'WETH', amountIn: '20000' });
+    expect(blocked).toContain('"status":"BLOCKED"');
+    expect(blocked).toContain('OVER_TX_CAP');
+    expect(usdcBefore - (await usdcBalance(accounts.principal))).toBe(parseUnits('1000', 6));
+
+    expect(await swap.run({ tokenIn: 'WETH', tokenOut: 'USDC', amountIn: '1' })).toContain('only supports');
+  });
+
   it('moves the real pool price by the requested percentage', async () => {
-    const { before, after } = await moveEthPrice({ rpcUrl: fork!.rpcUrl, deployment: prepared.deployment, percent: 5 });
-    expect(after / before).toBeCloseTo(1.05, 3);
-    const back = await moveEthPrice({ rpcUrl: fork!.rpcUrl, deployment: prepared.deployment, percent: -10 });
-    expect(back.after / back.before).toBeCloseTo(0.9, 3);
+    const { before, after } = await moveEthPrice({ rpcUrl: fork!.rpcUrl, deployment: prepared.deployment, percent: 2 });
+    expect(after / before).toBeCloseTo(1.02, 3);
+    const back = await moveEthPrice({ rpcUrl: fork!.rpcUrl, deployment: prepared.deployment, percent: -3 });
+    expect(back.after / back.before).toBeCloseTo(0.97, 3);
   });
 });

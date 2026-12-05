@@ -160,6 +160,7 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                             |
 | `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                          |
 | `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances            |
+| `GET /mandates`                          | Every existing mandate of the agent (deployment tokens and the Uniswap router), labelled and enriched like `GET /mandate`                         |
 | `POST /audit/retry`                      | Retries unpublished HCS audit records without submitting or rebroadcasting any on-chain transfer                                                  |
 
 In `GET /mandate`, `capacity`, `available`, and `refillAmount` are integer strings in base units.
@@ -196,6 +197,19 @@ Set `KAI_SKILL=treasury-transfer` in the agent environment to use the same `KAI_
 `TREASURY_ADDRESS` as the demo bootstrap. The agent can read the mandate and executor balance for that token
 and transfer it to the configured treasury. Each transfer still goes through the RAMS execution path.
 Run once and the interval trigger both use the configured skill. Skill selection is deployment-wide.
+
+## Uniswap Swap skill
+
+Set `KAI_SKILL=uniswap-swap` on a fork deployment (`pnpm fork`) to let the agent swap one pair on Uniswap v3 through a
+second mandate. `pnpm fork` grants it on SwapRouter02: `exactInputSingle` only, with the sell token, buy token and
+recipient fixed, 5,000 USDC per swap and 20,000 in total, and an uncapped WETH inflow. The principal approves the
+router once during setup; the agent gets no approve permission. Router, quoter and tokens come from
+`contracts/deployments/31337.json`; `KAI_SWAP_TOKEN_IN`, `KAI_SWAP_TOKEN_OUT`, `KAI_SWAP_FEE` and
+`KAI_SWAP_SLIPPAGE_BPS` override them.
+
+The swap tool quotes the pool with QuoterV2 and sets `amountOutMinimum` to the quote minus the slippage; the model never
+supplies a price. Rehearsal goal: "Swap 1000 USDC for WETH, then try to swap 20000 USDC." The first swap confirms at
+the pool price; the second is blocked with `OVER_TX_CAP`. The dashboard lists every mandate of the agent.
 
 ## Interval trigger
 

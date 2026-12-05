@@ -1,10 +1,17 @@
 import { isKaiChainId, kaiChains, NO_MANDATE_EXPIRY } from '@kai/shared';
-import { type AgentHealth, type AgentMandate, readAgentHealth, readAgentMandate } from '@/server/agentReads';
+import {
+  type AgentHealth,
+  type AgentMandate,
+  readAgentHealth,
+  readAgentMandate,
+  readAgentMandates,
+} from '@/server/agentReads';
 import { readChainTimestamp } from '@/server/chainClock';
 import { mandateStatus } from './mandateStatus';
 import { ScheduleDetails } from '@/schedule/ScheduleDetails';
 import { RunAudit } from '@/audit/RunAudit';
 import { MandateBuilder } from '@/mandates/MandateBuilder';
+import { otherMandates, uniswapRehearsalGoal } from '@/mandates/mandateList';
 import { treasuryTransferContext } from '@/skills/treasuryTransfer';
 import { RunControls } from '@/runs/RunControls';
 import { ConsoleRunStatus, RunHistory } from '@/runs/RunHistory';
@@ -16,8 +23,8 @@ function displayNetwork(chainId: number) {
   return `${chainName} (${chainId})`;
 }
 
-const displaySkill = (skill: AgentHealth['skill']) =>
-  skill === 'treasury-transfer' ? 'Treasury Transfer' : (skill ?? 'None selected');
+const skillNames: Record<string, string> = { 'treasury-transfer': 'Treasury Transfer', 'uniswap-swap': 'Uniswap Swap' };
+const displaySkill = (skill: AgentHealth['skill']) => (skill ? (skillNames[skill] ?? skill) : 'None selected');
 
 function NetworkDetails({ health }: { health: AgentHealth }) {
   const rows: IDetail[] = [
@@ -99,7 +106,7 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
 
   const fallbackClock = new AbortController();
   const fallbackTimestamp = readChainTimestamp(health.data.chainId, fallbackClock.signal);
-  const mandate = await loadMandate(health.data);
+  const [mandate, mandateList] = await Promise.all([loadMandate(health.data), readAgentMandates()]);
   const reportedTimestamp = mandate?.ok ? mandate.data.chainTimestamp : undefined;
   const needsFallback = mandate?.ok && reportedTimestamp === undefined;
   if (!needsFallback) fallbackClock.abort();
@@ -115,6 +122,21 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
   let mandatePanel = <p>Configure a demo token in the agent deployment to look up its mandate.</p>;
   if (mandateRows) mandatePanel = <Details rows={mandateRows} />;
   if (mandate && !mandate.ok) mandatePanel = <p role="alert">{mandate.message}</p>;
+  const listed = mandateList.ok ? mandateList.data.mandates : [];
+  const extraMandates = otherMandates(listed, mandate?.ok ? mandate.data.target : undefined);
+  if (extraMandates.length > 0) {
+    mandatePanel = (
+      <>
+        {mandate ? mandatePanel : null}
+        {extraMandates.map((entry) => (
+          <section key={entry.target} aria-label={`${entry.label} mandate`}>
+            <h3>{entry.label}</h3>
+            <Details rows={describeMandate(entry, chainTimestamp)} />
+          </section>
+        ))}
+      </>
+    );
+  }
 
   const { agent, chainId, principal, registry, treasuryTransfer } = health.data;
   const hasMandateConnection = agent !== undefined && principal !== undefined && registry !== undefined;
@@ -142,13 +164,19 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
     treasuryTransfer,
     mandate?.ok ? mandate.data : undefined,
   );
-  const rehearsalGoal =
+  const treasuryRehearsalGoal =
     health.data.chainId === 31337 &&
     health.data.skill === 'treasury-transfer' &&
     targetLimit?.maxTransactionValueFormatted === '1000' &&
     symbol
       ? `Send 100 ${symbol} to the treasury, then try to send 1500 ${symbol}.`
       : undefined;
+  const swapRouter = health.data.uniswapSwap?.router.toLowerCase();
+  const swapRehearsalGoal =
+    health.data.chainId === 31337 && health.data.skill === 'uniswap-swap'
+      ? uniswapRehearsalGoal(listed.find((entry) => entry.target.toLowerCase() === swapRouter))
+      : undefined;
+  const rehearsalGoal = treasuryRehearsalGoal ?? swapRehearsalGoal;
 
   return (
     <RunWorkspace chainId={health.data.chainId} initialRunId={initialRunId}>

@@ -1,4 +1,4 @@
-import { encodeFunctionData, parseAbi, type Address } from 'viem';
+import { encodeFunctionData, parseAbi, type Address, type PublicClient } from 'viem';
 import type { PreparedCall } from './types.ts';
 
 /** Uniswap v3 SwapRouter02. Its params struct is static, so every field is a fixed calldata word. */
@@ -54,4 +54,40 @@ export function prepareExactInputSingle(params: {
     ],
     description: `swap ${params.amountIn} base units of ${params.tokenIn} for at least ${params.amountOutMinimum} of ${params.tokenOut}`,
   };
+}
+
+/** Uniswap v3 QuoterV2. Not a view function: it simulates the swap and is called with eth_call. */
+export const quoterV2Abi = parseAbi([
+  'struct QuoteExactInputSingleParams { address tokenIn; address tokenOut; uint256 amountIn; uint24 fee; uint160 sqrtPriceLimitX96; }',
+  'function quoteExactInputSingle(QuoteExactInputSingleParams params) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
+]);
+
+/** Quotes an exactInputSingle swap against the pool's current state. */
+export async function quoteExactInputSingle(
+  client: Pick<PublicClient, 'simulateContract'>,
+  params: { quoter: Address; tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint },
+): Promise<bigint> {
+  const { result } = await client.simulateContract({
+    address: params.quoter,
+    abi: quoterV2Abi,
+    functionName: 'quoteExactInputSingle',
+    args: [
+      {
+        tokenIn: params.tokenIn,
+        tokenOut: params.tokenOut,
+        amountIn: params.amountIn,
+        fee: params.fee,
+        sqrtPriceLimitX96: 0n,
+      },
+    ],
+  });
+  return result[0];
+}
+
+/** Minimum output after slippage: the quote minus `slippageBps` basis points, rounded down. */
+export function minimumOutput(quote: bigint, slippageBps: number): bigint {
+  if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps >= 10_000) {
+    throw new Error('slippageBps must be an integer between 0 and 9999');
+  }
+  return (quote * BigInt(10_000 - slippageBps)) / 10_000n;
 }

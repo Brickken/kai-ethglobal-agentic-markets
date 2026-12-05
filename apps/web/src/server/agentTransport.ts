@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 export type AgentRead<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
 
-type AgentPath = '/health' | '/mandate' | '/runs' | `/runs/${string}` | '/events' | '/events/stream';
+type AgentPath = '/health' | '/mandate' | '/mandates' | '/runs' | `/runs/${string}` | '/events' | '/events/stream';
 
 interface AgentRequest {
   query?: URLSearchParams;

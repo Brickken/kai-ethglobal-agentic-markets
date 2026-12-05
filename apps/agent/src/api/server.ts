@@ -26,8 +26,9 @@ export interface AppStatus {
   model: string;
   registry: Address | undefined;
   tokens: Record<string, Address>;
-  skill?: 'treasury-transfer' | null | undefined;
+  skill?: 'treasury-transfer' | 'uniswap-swap' | null | undefined;
   treasuryTransfer?: TreasuryTransferConfig | undefined;
+  uniswapSwap?: { router: Address; tokenIn: Address; tokenOut: Address; fee: number } | undefined;
   hcs?:
     | {
         enabled: boolean;
@@ -53,6 +54,8 @@ export interface AppDeps {
   replayTransfers?: (preview: TransferPreview) => Promise<TransferTimeline>;
   /** Live schedule state; absent when no interval trigger is configured. */
   intervalTrigger?: () => IntervalTriggerStatus;
+  /** Contracts the agent may hold a mandate on (tokens, venues), listed by GET /mandates. */
+  mandateTargets?: () => Array<{ target: Address; label: string }>;
   /** SSE keep-alive interval. */
   heartbeatMs?: number;
 }
@@ -410,6 +413,32 @@ export function createApp(deps: AppDeps): Hono {
       agent: getAddress(agent.toLowerCase()),
     });
     return json(await enrichMandateView(view, deps));
+  });
+
+  app.get('/mandates', async () => {
+    const { agent, principal } = deps.status;
+    if (!deps.mandate) {
+      return json({ error: 'No RAMS registry is configured for this chain.' }, 503);
+    }
+    if (!agent || !principal) {
+      return json({ error: 'The agent and principal addresses are not configured.' }, 400);
+    }
+    const mandate = deps.mandate;
+    const targets = [
+      ...new Map((deps.mandateTargets?.() ?? []).map((entry) => [entry.target.toLowerCase(), entry])).values(),
+    ];
+    const views = await Promise.all(
+      targets.map(async ({ target, label }) => ({
+        label,
+        view: await mandate.getMandate({ agent, principal, target }),
+      })),
+    );
+    const mandates = await Promise.all(
+      views
+        .filter(({ view }) => view.exists)
+        .map(async ({ label, view }) => ({ label, ...(await enrichMandateView(view, deps)) })),
+    );
+    return json({ mandates });
   });
 
   app.onError((error, c) => {

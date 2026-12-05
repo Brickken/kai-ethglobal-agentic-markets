@@ -11,13 +11,14 @@ import {
 } from '@kai/shared';
 import { prepareApprove, prepareTransfer } from '../actions/erc20.ts';
 import type { PreparedCall } from '../actions/types.ts';
-import { prepareExactInputSingle } from '../actions/uniswapV3.ts';
+import { minimumOutput, prepareExactInputSingle } from '../actions/uniswapV3.ts';
 import type { ExecutionResult, ExecutionService } from '../chain/execution.ts';
 import type { MandateService } from '../chain/mandate.ts';
 import type { TokenService } from '../chain/tokens.ts';
 import type { EventBus } from '../events/bus.ts';
 import { errorMessage, toJson } from '../json.ts';
 import { checkTreasuryTransfer, type TreasuryTransferConfig } from './skills/treasuryTransfer.ts';
+import { checkUniswapSwap, type UniswapSwapConfig } from './skills/uniswapSwap.ts';
 
 export interface ToolDeps {
   chainId: number;
@@ -31,6 +32,10 @@ export interface ToolDeps {
   bus: EventBus;
   treasuryTransfer?: TreasuryTransferConfig | undefined;
   uniswapV3SwapRouter?: Address | undefined;
+  /** Uniswap Swap skill: the only swap the agent may make, quoted by `quoteSwap`. */
+  uniswapSwap?: UniswapSwapConfig | undefined;
+  quoteSwap?:
+    ((params: { tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint }) => Promise<bigint>) | undefined;
 }
 
 const amountSchema = z
@@ -167,7 +172,11 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
       description: "Read the executor account's balance of every known token: the funds the agent can act on.",
       inputSchema: z.object({}),
       run: tracked('get_balances', async () => {
-        const tokens = deps.treasuryTransfer ? [deps.treasuryTransfer.token] : Object.values(deps.tokens.known);
+        const tokens = deps.treasuryTransfer
+          ? [deps.treasuryTransfer.token]
+          : deps.uniswapSwap
+            ? [deps.uniswapSwap.tokenIn, deps.uniswapSwap.tokenOut]
+            : Object.values(deps.tokens.known);
         const balances = await Promise.all(
           tokens.map(async (token) => ({
             token,
@@ -199,6 +208,47 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
   ];
 
   if (deps.treasuryTransfer) return tools;
+
+  const swap = deps.uniswapSwap;
+  if (swap) {
+    const quote = deps.quoteSwap;
+    if (!quote) throw new Error('The Uniswap Swap skill needs a quote function.');
+    return [
+      ...tools.filter((tool) => tool.name !== 'transfer_token'),
+      betaZodTool({
+        name: 'swap_exact_input',
+        description:
+          'Swap an exact amount of the sell token for the buy token on Uniswap v3 (SwapRouter02 exactInputSingle), ' +
+          'through the swap mandate. The tool quotes the pool and sets the minimum output; the output goes to the ' +
+          'executor account.',
+        inputSchema: z.object({ tokenIn: tokenSchema, tokenOut: tokenSchema, amountIn: positiveAmountSchema }),
+        run: tracked('swap_exact_input', async ({ tokenIn, tokenOut, amountIn }) => {
+          const tokenInAddress = deps.tokens.resolve(tokenIn);
+          const tokenOutAddress = deps.tokens.resolve(tokenOut);
+          checkUniswapSwap(swap, tokenInAddress, tokenOutAddress);
+          const baseIn = await deps.tokens.toBaseUnits(tokenInAddress, amountIn);
+          if (baseIn <= 0n) throw new Error('Swap amountIn must be greater than zero.');
+          const quoted = await quote({
+            tokenIn: tokenInAddress,
+            tokenOut: tokenOutAddress,
+            fee: swap.fee,
+            amountIn: baseIn,
+          });
+          return execute(
+            prepareExactInputSingle({
+              router: swap.router,
+              tokenIn: tokenInAddress,
+              tokenOut: tokenOutAddress,
+              fee: swap.fee,
+              recipient: deps.executor,
+              amountIn: baseIn,
+              amountOutMinimum: minimumOutput(quoted, swap.slippageBps),
+            }),
+          );
+        }),
+      }),
+    ];
+  }
 
   tools.push(
     betaZodTool({
