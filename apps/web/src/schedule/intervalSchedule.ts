@@ -45,3 +45,10 @@ export function scheduleDescription(trigger: IntervalTrigger) {
   if (trigger.status === 'disabled') return 'The interval trigger is disabled.';
   return `The interval trigger is enabled · every ${formatInterval(trigger.intervalMs)}.`;
 }
+
+/** Rolls a reported next run forward by whole intervals until it is after `now`. */
+export function projectNextRunAt(nextRunAt: string, intervalMs: number, now: number) {
+  const reported = Date.parse(nextRunAt);
+  if (reported > now) return nextRunAt;
+  return new Date(reported + (Math.floor((now - reported) / intervalMs) + 1) * intervalMs).toISOString();
+}

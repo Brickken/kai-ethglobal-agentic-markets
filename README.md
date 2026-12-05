@@ -182,7 +182,8 @@ enabled. Ticks are skipped while another run is starting or running, or while a 
 receipt. The trigger calls the same run admission code as `POST /runs` and does not queue missed ticks.
 
 `GET /health` reports `intervalTrigger` as `{ "status": "enabled", "intervalMs", "nextRunAt" }` while the timer runs,
-and `{ "status": "disabled" }` otherwise. Runs started by the trigger record `source: "interval"`, and runs started with
+and `{ "status": "disabled" }` otherwise. Each tick re-arms the timer one interval after it fires, so a delayed process
+shifts the schedule and `nextRunAt` is never in the past. Runs started by the trigger record `source: "interval"`, and runs started with
 `POST /runs` record `source: "manual"`. Runs recorded before this field have no `source`.
 
 ## Transaction recovery and DEX limits

@@ -56,6 +56,7 @@ that a run appears without pressing **Run once**. Start a manual run during a pe
 exercise the same backend admission guard. Stop the agent at the end of the rehearsal.
 
 The agent reports its schedule on `GET /health` as `intervalTrigger` with `status: "enabled"`,
-`intervalMs` and `nextRunAt`, or `status: "disabled"`. Run records include `source: "manual"`
+`intervalMs` and `nextRunAt`, or `status: "disabled"`. The Schedule panel reads `/api/kai/health`
+again after each `nextRunAt` passes, so the time stays current during long runs. Run records include `source: "manual"`
 or `source: "interval"`; runs recorded before the agent tracked the origin have no label. Schedule
 management remains process configuration until the agent provides an authenticated API.

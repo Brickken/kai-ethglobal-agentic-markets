@@ -19,10 +19,20 @@ export function startIntervalTrigger(options: {
   const { runs, logger, intervalMs, goal } = options;
   const controller = new AbortController();
   let admitting = false;
-  let nextRunAt = Date.now() + intervalMs;
+  let nextRunAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  // Re-arm from the moment a tick actually fires, so a delayed event loop
+  // shifts the schedule instead of reporting a nextRunAt that has already passed.
+  function schedule(): void {
+    if (controller.signal.aborted) return;
+    nextRunAt = Date.now() + intervalMs;
+    timer = setTimeout(() => void tick(), intervalMs);
+    timer.unref();
+  }
 
   async function tick(): Promise<void> {
-    nextRunAt += intervalMs;
+    schedule();
     if (admitting || controller.signal.aborted) return;
     admitting = true;
     try {
@@ -40,16 +50,20 @@ export function startIntervalTrigger(options: {
     }
   }
 
-  const timer = setInterval(() => void tick(), intervalMs);
-  timer.unref();
+  schedule();
   logger.info({ intervalMs }, 'Interval trigger enabled');
   return {
     status: () =>
       controller.signal.aborted
         ? { status: 'disabled' }
-        : { status: 'enabled', intervalMs, nextRunAt: new Date(nextRunAt).toISOString() },
+        : {
+            status: 'enabled',
+            intervalMs,
+            // The timer can be overdue while the event loop is blocked; it fires as soon as it can.
+            nextRunAt: new Date(Math.max(nextRunAt, Date.now())).toISOString(),
+          },
     stop: () => {
-      clearInterval(timer);
+      clearTimeout(timer);
       controller.abort();
     },
   };

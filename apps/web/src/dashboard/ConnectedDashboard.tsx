@@ -164,7 +164,13 @@ export async function ConnectedDashboard({ initialRunId }: { initialRunId?: stri
         timelineStatus={<ConsoleRunStatus />}
         history={<RunHistory />}
         overview={<NetworkDetails health={health.data} />}
-        schedule={<ScheduleDetails trigger={health.data.intervalTrigger} />}
+        schedule={
+          <ScheduleDetails
+            // Remount on a server refresh so the panel adopts the newer /health value.
+            key={JSON.stringify(health.data.intervalTrigger ?? null)}
+            trigger={health.data.intervalTrigger}
+          />
+        }
         mandate={mandatePanel}
         consoleSnapshot={{
           status: health.data.runsEnabled ? 'Agent connected · runs enabled' : 'Agent connected · runs unavailable',
