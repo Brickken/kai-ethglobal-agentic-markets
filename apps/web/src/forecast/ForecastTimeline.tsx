@@ -27,7 +27,7 @@ const usd = (value: number) =>
   `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdc = (value: number) => `${value.toLocaleString('en-US')} USDC`;
 const signedPct = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
-const hoursLabel = (hours: number) => (hours === 0 ? 'now' : `${hours > 0 ? '+' : ''}${hours}h`);
+const hoursLabel = (hours: number) => `${hours > 0 ? '+' : ''}${hours}h`;
 
 const padding = { top: 10, right: 12, bottom: 22, left: 58 };
 
@@ -182,7 +182,9 @@ export function ForecastTimeline({ initial }: { initial: ForecastList }) {
           <>
             {' '}
             · pool {usd(outlook.poolPrice)}
-            {live?.now?.poolPricePosition && ` (${positionLabels[live.now.poolPricePosition]})`}
+            {live?.now?.poolPricePosition
+              ? ` (${positionLabels[live.now.poolPricePosition]})`
+              : ' (outside snapshot window)'}
           </>
         )}
       </p>
@@ -292,9 +294,9 @@ export function ForecastTimeline({ initial }: { initial: ForecastList }) {
         <li data-mark="median">Median (p50)</li>
         <li data-mark="band">p10–p90 band</li>
         {result && <li data-mark="lens">{result.lensInfo.title}</li>}
-        {result && <li data-mark="executed">Swap executed</li>}
+        {result && <li data-mark="executed">Simulated outflow executed</li>}
         {result && <li data-mark="blocked">Blocked by RAMS</li>}
-        {outlook.poolPrice !== null && <li data-mark="pool">Uniswap pool now</li>}
+        {chart?.pool && <li data-mark="pool">Uniswap pool at load</li>}
       </ul>
 
       {error && (

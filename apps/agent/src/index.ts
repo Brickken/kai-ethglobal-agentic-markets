@@ -88,11 +88,12 @@ try {
 }
 const forecastPool = deployment?.uniswapV3?.pools[WETH_USDC_POOL];
 async function liveMarket(): Promise<LiveMarket> {
-  const block = await chain.publicClient.getBlock();
+  const block = await chain.publicClient.getBlock().catch(() => undefined);
+  if (!block) throw new Error('The chain time for the forecast outlook is unavailable.');
   // A pool read can fail on a fork whose upstream RPC no longer serves the fork block; the band is still useful.
   const poolPrice = forecastPool
-    ? await readPoolEthUsd(chain.publicClient, forecastPool).catch((error: unknown) => {
-        logger.warn({ err: error }, 'Pool price for the forecast outlook is unavailable');
+    ? await readPoolEthUsd(chain.publicClient, forecastPool).catch(() => {
+        logger.warn('Pool price for the forecast outlook is unavailable');
         return undefined;
       })
     : undefined;

@@ -40,8 +40,10 @@ export function forecastOutlook(snapshots: readonly ForecastSnapshot[], live: Li
     chainTime: new Date(live.chainTime * 1000).toISOString(),
     poolPrice: live.poolPrice === undefined ? null : usd(live.poolPrice),
     forecasts: snapshots.map((snapshot) => {
-      const now = bandAt(snapshot, live.chainTime);
-      const end = bandAt(snapshot, snapshot.historyEnd + snapshot.horizon * snapshot.tickHours * 3600);
+      const horizonEnd = snapshot.historyEnd + snapshot.horizon * snapshot.tickHours * 3600;
+      const hasCurrentBand = live.chainTime >= snapshot.historyEnd && live.chainTime <= horizonEnd;
+      const now = hasCurrentBand ? bandAt(snapshot, live.chainTime) : undefined;
+      const end = bandAt(snapshot, horizonEnd);
       return {
         id: snapshot.id,
         asset: `${snapshot.asset.symbol}/${snapshot.asset.quote}`,

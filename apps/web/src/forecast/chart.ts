@@ -54,8 +54,10 @@ export function forecastChart(
   const p90 = band(snapshot.p90);
   const lens = extra.path?.map((price, index) => ({ hours: index * tick, price })) ?? [];
 
+  const { poolPrice, nowHours } = extra;
+  const withinHorizon = nowHours !== undefined && nowHours >= 0 && nowHours <= snapshot.horizon * tick;
   const values = [...history, ...p10, ...p90, ...lens].map((point) => point.price);
-  if (extra.poolPrice != null) values.push(extra.poolPrice);
+  if (poolPrice != null && withinHorizon) values.push(poolPrice);
   const low = Math.min(...values);
   const high = Math.max(...values);
   const pad = (high - low) * 0.06 || Math.abs(high) * 0.02 || 1;
@@ -81,10 +83,7 @@ export function forecastChart(
     median: linePath(toXY(p50)),
     band: `${linePath(toXY(p90))}${linePath(toXY([...p10].reverse())).replace(/^M/, 'L')}Z`,
     lens: lens.length ? linePath(toXY(lens)) : null,
-    pool:
-      extra.poolPrice != null
-        ? { x: x(Math.min(extra.nowHours ?? 0, xDomain[1])), y: y(extra.poolPrice), price: extra.poolPrice }
-        : null,
+    pool: poolPrice != null && withinHorizon ? { x: x(nowHours), y: y(poolPrice), price: poolPrice } : null,
     yTicks: niceTicks(yDomain[0], yDomain[1]).map((price) => ({ price, y: y(price) })),
     xTicks: [xDomain[0], xDomain[0] / 2, 0, xDomain[1] / 2, xDomain[1]].map((hours) => ({
       hours: Math.round(hours),

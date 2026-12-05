@@ -64,7 +64,7 @@ describe('forecast chart', () => {
   });
 
   it('places the last observation at 0 h and keeps every series inside the plot', () => {
-    const chart = forecastChart(timesfm, box, { path: preview.path, poolPrice: 1300 });
+    const chart = forecastChart(timesfm, box, { path: preview.path, poolPrice: 1300, nowHours: 0 });
     expect(chart.xDomain).toEqual([-SHOWN_HISTORY_HOURS, 48]);
     expect(chart.x(-SHOWN_HISTORY_HOURS)).toBe(50);
     expect(chart.x(48)).toBe(590);
@@ -78,7 +78,15 @@ describe('forecast chart', () => {
     expect(chart.pool).toMatchObject({ x: chart.x(0), price: 1300 });
   });
 
-  it('shows history before now, the band after it, and the replayed swap at its hour', () => {
+  it('omits a pool price when the snapshot has no matching hour', () => {
+    const chart = forecastChart(timesfm, box, { poolPrice: 1300 });
+    expect(chart.pool).toBeNull();
+    expect(
+      forecastChart(timesfm, box, { poolPrice: 1300, nowHours: timesfm.horizon * timesfm.tickHours + 1 }).pool,
+    ).toBeNull();
+  });
+
+  it('shows history before the snapshot, the band after it, and the replayed swap at its hour', () => {
     expect(readingAt(timesfm, -1.2)).toMatchObject({ kind: 'history', hours: -1, price: timesfm.history.at(-2) });
     expect(readingAt(timesfm, 4.1, preview)).toMatchObject({
       kind: 'forecast',
