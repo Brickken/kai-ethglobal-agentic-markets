@@ -13,6 +13,7 @@ const titles: Record<PanelId, string> = {
   mandate: 'RAMS · Mandate',
   schedule: 'Autonomous trigger',
   history: 'History & live timeline',
+  forecast: 'Forecast · ETH/USD scenarios',
   audit: 'HCS audit trail',
 };
 

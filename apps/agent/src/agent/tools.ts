@@ -36,6 +36,8 @@ export interface ToolDeps {
   uniswapSwap?: UniswapSwapConfig | undefined;
   quoteSwap?:
     ((params: { tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint }) => Promise<bigint>) | undefined;
+  /** Forecast outlook for the swap pair (committed snapshots vs the live pool price), when snapshots exist. */
+  forecastOutlook?: (() => Promise<unknown>) | undefined;
 }
 
 const amountSchema = z
@@ -213,8 +215,27 @@ export function createKaiTools(deps: ToolDeps, runId: string): BetaRunnableTool[
   if (swap) {
     const quote = deps.quoteSwap;
     if (!quote) throw new Error('The Uniswap Swap skill needs a quote function.');
+    const outlook = deps.forecastOutlook;
     return [
       ...tools.filter((tool) => tool.name !== 'transfer_token'),
+      ...(outlook
+        ? [
+            betaZodTool({
+              name: 'get_forecast',
+              description:
+                'Read the committed ETH/USD forecasts (TimesFM 2.5 and a baseline, built from real Chainlink rounds) ' +
+                'and where the live Uniswap pool price sits in their p10-p50-p90 band right now. Forecasts are ' +
+                'scenario inputs, not advice: the mandate still decides what may be swapped.',
+              inputSchema: z.object({}),
+              run: tracked('get_forecast', async () =>
+                toJson({
+                  ...((await outlook()) as object),
+                  note: 'Use the band to size swaps; never exceed the swap mandate.',
+                }),
+              ),
+            }),
+          ]
+        : []),
       betaZodTool({
         name: 'swap_exact_input',
         description:

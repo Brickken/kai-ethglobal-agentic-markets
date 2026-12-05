@@ -48,11 +48,14 @@ describe('dashboard windows', () => {
     expect(panelFrame('run', 1200, 800, defaultLayout().run, 80).top).toBe(0);
   });
 
-  it('gives the CRT and timeline distinct regions at the desktop breakpoint', () => {
+  it('gives the CRT, timeline and forecast distinct regions at the desktop breakpoint', () => {
     const layout = defaultLayout();
     const terminal = panelFrame('run', 1040, 750, layout.run);
     const timeline = panelFrame('history', 1040, 750, layout.history);
+    const forecast = panelFrame('forecast', 1040, 750, layout.forecast);
     expect(terminal.top + terminal.height).toBeLessThan(timeline.top);
-    expect(timeline.width).toBe(1040);
+    expect(forecast.top).toBe(timeline.top);
+    expect(timeline.left + timeline.width).toBeLessThan(forecast.left);
+    expect(forecast.left + forecast.width).toBe(1040);
   });
 });

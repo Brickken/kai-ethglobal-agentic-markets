@@ -21,7 +21,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { deploymentSchema, type Deployment } from '@kai/shared';
-import { swapRouter02Abi } from '../actions/uniswapV3.ts';
+import { ethUsdFromSqrtPrice, swapRouter02Abi } from '../actions/uniswapV3.ts';
 import { bootstrapPrincipal, grantSwapMandate } from './bootstrap.ts';
 import { createChainContext } from './clients.ts';
 import { verifyMainnetContracts, WETH_USDC_POOL } from './mainnet.ts';
@@ -251,15 +251,8 @@ const poolAbi = parseAbi([
   'function token1() view returns (address)',
   'function fee() view returns (uint24)',
 ]);
-const Q96 = 2n ** 96n;
 /** Account that moves fork prices. Impersonated, so it needs no key. */
 export const PRICE_MOVER: Address = '0x00000000000000000000000000000000004b4149';
-
-/** USD per ETH in the USDC/WETH pool (token0 USDC with 6 decimals, token1 WETH with 18). */
-export function ethUsdFromSqrtPrice(sqrtPriceX96: bigint): number {
-  const wethPerUsdcRaw = Number((sqrtPriceX96 * sqrtPriceX96 * 10n ** 18n) / Q96 / Q96) / 1e18;
-  return 1e12 / wethPerUsdcRaw;
-}
 
 /**
  * Moves the ETH price of the fork's USDC/WETH pool by `percent` (e.g. 5 or -10) with one swap from an impersonated
