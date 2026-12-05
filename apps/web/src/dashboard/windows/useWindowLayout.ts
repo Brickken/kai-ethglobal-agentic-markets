@@ -9,10 +9,11 @@ const serializedDefaultLayout = JSON.stringify(defaultLayout());
 
 export function useWindowLayout() {
   const stage = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0, lift: 0 });
   const [layout, setLayout] = useState(defaultLayout);
   const [hydrated, setHydrated] = useState(false);
   const [layers, setLayers] = useState(panelIds);
+  const [maximized, setMaximized] = useState<PanelId | null>(null);
   const floating = dimensions.width >= floatingMinWidth;
 
   useEffect(() => {
@@ -26,13 +27,17 @@ export function useWindowLayout() {
       }
       setHydrated(true);
     });
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
-      setDimensions({ width, height });
-    });
+    // Free space between the top bar and the stage (the page title) that dragged windows may cover.
+    const measure = () => {
+      const topBar = element.ownerDocument.querySelector('[data-top-bar]');
+      const gap = topBar ? element.getBoundingClientRect().top - topBar.getBoundingClientRect().bottom - 12 : 0;
+      setDimensions({ width: element.clientWidth, height: element.clientHeight, lift: Math.max(0, Math.round(gap)) });
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
+    window.addEventListener('resize', measure);
     return () => {
+      window.removeEventListener('resize', measure);
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
@@ -62,6 +67,15 @@ export function useWindowLayout() {
     };
   }, [hydrated, layout]);
 
+  useEffect(() => {
+    if (!maximized) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMaximized(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [maximized]);
+
   function update(id: PanelId, patch: Partial<PanelState>) {
     setLayout((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   }
@@ -73,7 +87,8 @@ export function useWindowLayout() {
   function reset() {
     setLayout(defaultLayout());
     setLayers(panelIds);
+    setMaximized(null);
   }
 
-  return { stage, dimensions, layout, floating, layers, update, raise, reset };
+  return { stage, dimensions, layout, floating, layers, maximized, setMaximized, update, raise, reset };
 }

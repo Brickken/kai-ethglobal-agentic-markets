@@ -1,7 +1,6 @@
 'use client';
 // Layered background: each layer follows the pointer at its own depth (desktop) or the scroll (stacked mode).
 import { useRef } from 'react';
-import { DojoRobots } from './DojoRobots';
 import { gsap, prefersReducedMotion, useGSAP } from './motion';
 import styles from './scene.module.css';
 import type { TThemeId } from './themes';
@@ -61,6 +60,15 @@ export function ParallaxBackdrop({ scrolling, theme }: { scrolling?: boolean; th
         { backgroundPosition: '0px 0px' },
         { backgroundPosition: '0px 60px', duration: 1.6, repeat: -1, ease: 'none' },
       );
+      if (theme === 'dojo')
+        gsap.to(`.${styles.cobra}`, {
+          rotation: 1.2,
+          transformOrigin: '50% 100%',
+          duration: 4,
+          repeat: -1,
+          yoyo: true,
+          ease: 'sine.inOut',
+        });
       const palms = gsap.utils.toArray<SVGSVGElement>(`.${styles.palms} svg`);
       for (const [index, palm] of palms.entries())
         gsap.to(palm, {
@@ -122,7 +130,7 @@ export function ParallaxBackdrop({ scrolling, theme }: { scrolling?: boolean; th
       ))}
       <div className={styles.scenery} data-depth={46}>
         {theme === 'dojo' ? (
-          <DojoRobots />
+          <div className={styles.cobra} />
         ) : (
           <div className={styles.palms}>
             <Palm className={styles.palmLeft} />

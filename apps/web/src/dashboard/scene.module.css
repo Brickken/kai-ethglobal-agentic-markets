@@ -268,35 +268,13 @@
   mix-blend-mode: screen;
 }
 
-.dojoRobots {
+.cobra {
   position: absolute;
-  inset: auto 0 24%;
-  height: min(46vh, 30vw);
-  color: var(--palm);
-}
-
-.dojoLeft,
-.dojoRight {
-  position: absolute;
-  bottom: 0;
-  height: 100%;
-}
-
-.dojoLeft {
-  left: 7%;
-}
-
-.dojoRight {
-  right: 6%;
-  transform: scaleX(-1);
-}
-
-.dojoRobots svg {
-  display: block;
-  width: auto;
-  height: 100%;
-}
-
-.dojoRobots [data-dojo-fighter] {
-  height: 100%;
+  left: 50%;
+  bottom: 18%;
+  width: min(60vh, 44vw);
+  aspect-ratio: 760 / 694;
+  margin-left: calc(min(60vh, 44vw) / -2);
+  background: url('/dojo-cobra.webp') center bottom / contain no-repeat;
+  filter: drop-shadow(0 0 24px var(--glow));
 }
