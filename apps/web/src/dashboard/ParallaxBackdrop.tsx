@@ -1,25 +1,10 @@
 'use client';
 // Layered background: each layer follows the pointer at its own depth (desktop) or the scroll (stacked mode).
 import { useRef } from 'react';
+import dojoCobra from './dojo-cobra.webp';
 import { gsap, prefersReducedMotion, useGSAP } from './motion';
 import styles from './scene.module.css';
 import type { TThemeId } from './themes';
-
-/** Palm silhouette reused from the timeline simulator. */
-function Palm({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 200 400" fill="currentColor" aria-hidden>
-      <path d="M96 400 C 92 320, 88 250, 104 170 L 112 172 C 100 250, 104 320, 110 400 Z" />
-      <path d="M108 170 C 70 140, 30 150, 4 182 C 40 160, 74 162, 104 182 Z" />
-      <path d="M108 170 C 80 120, 40 104, 10 112 C 48 116, 80 134, 102 178 Z" />
-      <path d="M108 170 C 112 120, 100 80, 70 60 C 96 90, 104 128, 104 176 Z" />
-      <path d="M108 170 C 140 124, 176 118, 200 132 C 168 132, 140 148, 112 180 Z" />
-      <path d="M108 170 C 150 160, 184 178, 196 210 C 172 186, 142 178, 112 182 Z" />
-      <circle cx="104" cy="178" r="7" />
-      <circle cx="114" cy="182" r="6" />
-    </svg>
-  );
-}
 
 const LAYERS = [
   { className: 'layerStars', depth: 8 },
@@ -69,18 +54,6 @@ export function ParallaxBackdrop({ scrolling, theme }: { scrolling?: boolean; th
           yoyo: true,
           ease: 'sine.inOut',
         });
-      const palms = gsap.utils.toArray<SVGSVGElement>(`.${styles.palms} svg`);
-      for (const [index, palm] of palms.entries())
-        gsap.to(palm, {
-          rotation: 1.6,
-          transformOrigin: '50% 100%',
-          duration: 4,
-          repeat: -1,
-          yoyo: true,
-          ease: 'sine.inOut',
-          delay: index * 1.3,
-        });
-
       if (scrolling) {
         for (const layer of layers) {
           gsap.to(layer, {
@@ -129,14 +102,7 @@ export function ParallaxBackdrop({ scrolling, theme }: { scrolling?: boolean; th
         </div>
       ))}
       <div className={styles.scenery} data-depth={46}>
-        {theme === 'dojo' ? (
-          <div className={styles.cobra} />
-        ) : (
-          <div className={styles.palms}>
-            <Palm className={styles.palmLeft} />
-            <Palm className={styles.palmRight} />
-          </div>
-        )}
+        {theme === 'dojo' && <div className={styles.cobra} style={{ backgroundImage: `url(${dojoCobra.src})` }} />}
       </div>
       <div className={styles.sweep} />
       <div className={styles.vignette} />
