@@ -1,0 +1,245 @@
+/* Holo Grid palette from the Kai dashboard. */
+:root {
+  color-scheme: dark;
+  --background: #040a13;
+  --panel: #0e2638;
+  --terminal: #06121e;
+  --line: #345b6d;
+  --text: #d8f6ff;
+  --muted: #9fbfce;
+  --cyan: #6fe7ff;
+  --green: #7dff9b;
+  --red: #ff9aab;
+  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  color: var(--text);
+  background: var(--background);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    linear-gradient(#6fe7ff0c 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, #6fe7ff0c 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(ellipse at 30% 0%, #163b53, transparent 60%);
+}
+
+main {
+  width: min(1120px, 100% - 2rem);
+  margin: 0 auto;
+  padding: 1.5rem 0 2.5rem;
+}
+.masthead,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+.masthead {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.wordmark {
+  color: var(--text);
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-decoration: none;
+}
+.wordmark span {
+  color: var(--cyan);
+}
+.intro {
+  padding: clamp(2.4rem, 7vw, 4.5rem) 0 1.8rem;
+}
+.eyebrow {
+  color: var(--cyan);
+  letter-spacing: 0.15em;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+h1 {
+  margin: 0.4rem 0 0.75rem;
+  font-size: clamp(2rem, 7vw, 3.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.055em;
+}
+p {
+  line-height: 1.55;
+}
+.intro p:last-child {
+  color: var(--muted);
+  max-width: 62ch;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  background: linear-gradient(130deg, var(--panel), var(--terminal));
+}
+h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 3.7rem;
+  margin: 0;
+  padding: 0.8rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.05rem;
+}
+.panel-body {
+  padding: 1.15rem;
+}
+.panel-body p:first-child {
+  margin-top: 0;
+}
+.muted,
+dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+label {
+  display: block;
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+.input-row,
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.input-row input {
+  flex: 1 1 10ch;
+  min-width: 0;
+}
+.presets {
+  margin: 0.65rem 0 0;
+}
+button,
+input {
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0.55rem 0.8rem;
+  font: inherit;
+}
+input {
+  color: var(--text);
+  background: var(--terminal);
+}
+button {
+  color: var(--cyan);
+  background: var(--terminal);
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+button:hover:not(:disabled) {
+  border-color: var(--cyan);
+}
+button:disabled,
+input:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.primary {
+  color: var(--background);
+  background: var(--cyan);
+  border-color: var(--cyan);
+  font-weight: 800;
+}
+.terminal {
+  min-height: 4.75rem;
+  margin: 1rem 0 0;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--terminal);
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+[data-state='ready'],
+.success {
+  color: var(--green);
+}
+[data-state='error'],
+.failure {
+  color: var(--red);
+}
+input[aria-invalid='true'] {
+  border-color: var(--red);
+}
+.facts {
+  margin: 0;
+}
+.facts div {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1.15fr);
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px dashed var(--line);
+}
+.facts div:last-child {
+  border-bottom: 0;
+}
+dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.audit {
+  margin-top: 1rem;
+}
+.audit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.audit-grid p {
+  margin: 0 0 0.4rem;
+}
+a {
+  color: var(--cyan);
+  text-underline-offset: 0.22em;
+}
+footer {
+  margin-top: 1.2rem;
+}
+footer,
+.audit-grid a {
+  font-size: 0.85rem;
+}
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+@media (max-width: 740px) {
+  .workspace,
+  .audit-grid {
+    grid-template-columns: 1fr;
+  }
+  .audit-grid {
+    gap: 1.2rem;
+  }
+}
