@@ -10,7 +10,7 @@ describe('parseConfig', () => {
     expect(config.trigger).toBeUndefined();
     expect(config.port).toBe(9000);
     expect(config.chainId).toBe(11155111);
-    expect(config.model).toBe('claude-opus-5-5');
+    expect(config.model).toBe('claude-haiku-5-5');
     expect(config.effort).toBe('medium');
     expect(config.agentPrivateKey).toBeUndefined();
     expect(config.enforcementDemo).toBe(true);

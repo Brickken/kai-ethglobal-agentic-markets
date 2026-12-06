@@ -34,7 +34,8 @@ export class ClaudeGoalRunner implements GoalRunner {
       max_iterations: maxIterations,
       thinking: { type: 'adaptive', display: 'summarized' },
       output_config: { effort },
-      // Server-side fallback: if the model declines, the API retries on a fallback model within the same call.
+      // Server-side fallback: if Opus or Sonnet declines, the API retries on a fallback model in the same call.
+      // Haiku 5.5 has no fallback model, so a decline stays a decline.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
     });
