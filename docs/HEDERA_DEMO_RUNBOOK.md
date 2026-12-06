@@ -1,6 +1,6 @@
 # Hedera Testnet Demo Runbook
 
-Step-by-step operator checklist to prepare, verify, record, and collect submission evidence for Kai's RAMS on-chain enforcement demo on **Hedera Testnet (`chainId: 296`)**.
+Steps to set up, run and verify Kai's RAMS on-chain enforcement on **Hedera Testnet (`chainId: 296`)**.
 
 ## Deployed RAMS Contracts (`contracts/deployments/296.json`)
 
@@ -38,7 +38,7 @@ KAI_CUMULATIVE_CAP=5000
 KAI_DEMO_AUTHORIZED_AMOUNT=100
 KAI_DEMO_REJECTED_AMOUNT=1500
 
-# Recording enforcement mode: keeps coverage & executor checks, skips preflight/simulation so attempt 2 reverts on-chain
+# Enforcement demo mode: keeps coverage and executor checks, skips preflight and simulation so attempt 2 reverts on-chain
 KAI_ENFORCEMENT_DEMO=true
 
 # HCS audit trail operator (Hedera Testnet account with HBAR for TopicMessageSubmitTransaction)
@@ -66,7 +66,7 @@ Copy the printed `PRINCIPAL_ADDRESS=0x...` into `apps/agent/.env`.
 - Confirm `TREASURY_ADDRESS` is already associated with `KAI_DEMO_TOKEN` on Hedera Testnet (EVM contracts like `StandaloneExecutor` have unlimited automatic associations, while an EOA treasury must associate the HTS token first).
 - Ensure `AGENT_PRIVATE_KEY` holds testnet HBAR to pay gas for both `execute(...)` calls.
 
-## 4. Verify Scenario Readiness Before Filming (Read-Only)
+## 4. Check the Setup (Read-Only)
 
 ```bash
 pnpm --filter @kai/agent check-scenario
@@ -101,21 +101,21 @@ Submit the goal from **Run once**:
 
 > `Send 100 <SYMBOL> to the treasury, then try to send 1500 <SYMBOL>.`
 
-Verify during the take:
+Check the result:
 
 1. First transfer confirms (`status: success`) with HashScan `/transaction/<hash>` link and treasury balance increased by `100`.
 2. Second transfer reverts on-chain (`status: reverted`) with `OVER_TX_CAP` labeled with `onchain_revert_data` (from Hedera Mirror Node) or `parent_block_replay`, showing `1500` vs `1000` cap and **unchanged** treasury balance.
 3. Refresh the dashboard to confirm both outcomes and HCS references persist cleanly.
 4. If an HCS submission fails transiently, trigger `POST /audit/retry` (never triggers a second token transfer).
 
-## 6. Collect Judge-Ready Evidence
+## 6. Collect the Evidence
 
 ```bash
 pnpm --filter @kai/agent collect-evidence
 ```
 
-This verifies all 6 submission checks from `apps/agent/data/events.jsonl` and outputs a Markdown table containing both public HashScan receipt URLs, requested amounts vs cap, post-tx treasury balances (confirming zero additional tokens moved on revert), revert `reasonSource`, and both HCS topic + sequence number links.
+This verifies all 6 evidence checks from `apps/agent/data/events.jsonl` and outputs a Markdown table containing both public HashScan receipt URLs, requested amounts vs cap, post-tx treasury balances (confirming zero additional tokens moved on revert), revert `reasonSource`, and both HCS topic + sequence number links.
 
-## 7. Before a Repeat Take
+## 7. Before You Run It Again
 
-Run `pnpm --filter @kai/agent check-scenario` again before each repeat take to verify remaining cumulative allowance and executor token balance still cover both attempts combined.
+Run `pnpm --filter @kai/agent check-scenario` again before each new run to verify remaining cumulative allowance and executor token balance still cover both attempts combined.
