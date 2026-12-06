@@ -9,103 +9,17 @@
     />
     <title>Kai · Treasury Transfer Demo</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="./styles.css" />
-    <script type="module" src="./app.js"></script>
+    <link rel="stylesheet" href="./app-5HQ36RMA.css" />
+    <script type="module" src="./app-QJ7M5WQV.js"></script>
   </head>
   <body>
-    <main>
-      <header class="masthead">
-        <a class="wordmark" href="./" aria-label="Kai demo home"><span aria-hidden="true">◈</span> KAI</a>
-        <span>ETHGlobal Agentic Markets</span>
-      </header>
-
-      <section class="intro" aria-labelledby="title">
-        <p class="eyebrow">ERC-8226 / RAMS</p>
-        <h1 id="title">Treasury Transfer</h1>
-        <p>Check how Kai’s on-chain mandate limits what an agent can send to the treasury.</p>
-      </section>
-
-      <div class="workspace">
-        <section class="panel" aria-labelledby="check-title">
-          <h2 id="check-title">Mandate terminal</h2>
-          <div class="panel-body">
-            <form id="mandate-form" aria-describedby="check-help" novalidate>
-              <p id="check-help" class="muted">Read-only check on Hedera Testnet. No wallet or gas required.</p>
-              <fieldset id="controls" disabled aria-label="Transfer to the approved treasury">
-                <label for="amount">Transfer amount in KUSD</label>
-                <div class="input-row">
-                  <input id="amount" inputmode="decimal" value="100" maxlength="24" autocomplete="off" />
-                  <button type="submit" class="primary">Check mandate</button>
-                </div>
-                <div class="presets">
-                  <button type="button" data-amount="100">Use 100 KUSD</button>
-                  <button type="button" data-amount="1500">Use 1,500 KUSD</button>
-                </div>
-              </fieldset>
-            </form>
-            <p id="verdict" class="terminal" role="status">Reading the live mandate…</p>
-            <noscript
-              ><p>Enable JavaScript to check the mandate. The recorded evidence is available below.</p></noscript
-            >
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="mandate-title">
-          <h2 id="mandate-title">Live mandate <button type="button" id="refresh" disabled>Refresh</button></h2>
-          <div class="panel-body">
-            <p id="chain-status" class="muted" role="status">Reading Hedera Testnet…</p>
-            <dl class="facts">
-              <div>
-                <dt>Per-transaction cap</dt>
-                <dd id="per-transaction">—</dd>
-              </div>
-              <div>
-                <dt>Remaining allowance</dt>
-                <dd id="remaining">—</dd>
-              </div>
-              <div>
-                <dt>Expires</dt>
-                <dd id="expires">—</dd>
-              </div>
-              <div>
-                <dt>Approved treasury</dt>
-                <dd id="recipient">—</dd>
-              </div>
-            </dl>
-          </div>
-        </section>
-      </div>
-
-      <section class="panel audit" aria-labelledby="audit-title">
-        <h2 id="audit-title">Recorded on Hedera Testnet</h2>
-        <div class="panel-body audit-grid">
-          <div>
-            <p class="success">100 KUSD · Confirmed</p>
-            <a
-              href="https://hashscan.io/testnet/transaction/0xd86d4a2c734747940ebc2e22e1795abfa79d8329d8243b7d63ad2b7550a14e96"
-              >View transfer receipt ↗</a
-            >
-          </div>
-          <div>
-            <p class="failure">1,500 KUSD · OVER_TX_CAP</p>
-            <a
-              href="https://hashscan.io/testnet/transaction/0xf9a6af4ab823b1b258a937fb6b71184de6521eb298fb20187112c65351ec3d09"
-              >View reverted receipt ↗</a
-            >
-          </div>
-          <div>
-            <p>HCS · Two audit messages</p>
-            <a href="https://hashscan.io/testnet/topic/0.0.11748361">View topic 0.0.11748361 ↗</a>
-          </div>
-        </div>
-      </section>
-
-      <footer>
-        <a href="https://github.com/Brickken/kai-ethglobal-agentic-markets">Source on GitHub ↗</a>
-        <a href="https://github.com/Brickken/kai-ethglobal-agentic-markets/blob/develop/docs/DEMO_GUIDE.md"
-          >Demo guide ↗</a
-        >
-      </footer>
-    </main>
+    <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>Kai · Treasury Transfer</h1>
+        <p>Enable JavaScript to check the mandate on Hedera Testnet.</p>
+        <a href="https://hashscan.io/testnet/topic/0.0.11748361">View the recorded audit trail</a>
+      </main>
+    </noscript>
   </body>
 </html>

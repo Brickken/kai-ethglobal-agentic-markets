@@ -67,7 +67,7 @@ const mandateContract = { abi: agentMandateAbi, address: registry } as const;
 
 export function formatKusd(amount: bigint): string {
   if (amount === maxUint256) return 'Unlimited';
-  const [whole, fraction] = formatUnits(amount, decimals).split('.');
+  const [whole = '0', fraction] = formatUnits(amount, decimals).split('.');
   const grouped = BigInt(whole).toLocaleString('en-US');
   return `${fraction ? `${grouped}.${fraction}` : grouped} KUSD`;
 }
@@ -99,8 +99,19 @@ export async function loadMandate() {
   const recipient = `0x${recipientRule.value.slice(-40)}` as Address;
   const remaining =
     outflow.maxCumulativeValue === maxUint256 ? maxUint256 : outflow.maxCumulativeValue - outflow.cumulativeUsed;
-  return { key, recipient, perTransaction: outflow.maxTransactionValue, remaining, validUntil: mandate.validUntil };
+  const allowanceFraction =
+    outflow.maxCumulativeValue === 0n ? 0 : Number((remaining * 10_000n) / outflow.maxCumulativeValue) / 10_000;
+  return {
+    key,
+    recipient,
+    perTransaction: outflow.maxTransactionValue,
+    remaining,
+    allowanceFraction,
+    validUntil: mandate.validUntil,
+  };
 }
+
+export type LiveMandate = Awaited<ReturnType<typeof loadMandate>>;
 
 export function parseAmount(value: string) {
   const trimmed = value.trim();
