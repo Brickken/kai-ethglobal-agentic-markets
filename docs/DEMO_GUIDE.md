@@ -1,6 +1,6 @@
 # Kai demo guide
 
-[Visual cut (3:21, 1600 × 900)](demo/kai-ethglobal-demo.mp4) · [Slides](demo/kai-ethglobal-slides.pdf) · [English voiceover](demo/VOICEOVER.md)
+The demo video and slides are on the ETHGlobal submission page. Try the live Hedera mandate checker on the [Kai website](https://brickken.github.io/kai-ethglobal-agentic-markets/?theme=dojo).
 
 The video pairs two runs. First, the dashboard replays an ETH/USD forecast scenario and runs one Uniswap goal on a local Ethereum mainnet fork. Then it walks through the team's public Treasury Transfer receipts and HCS messages on Hedera Testnet. The Uniswap recording uses a scripted model fixture. The swap and mandate checks use the contracts on the fork.
 
@@ -29,7 +29,7 @@ The team's run used KUSD (`0.0.11748323`, six decimals) with a 1,000 KUSD per-tr
 | 100 KUSD   | [Confirmed transaction](https://hashscan.io/testnet/transaction/0xd86d4a2c734747940ebc2e22e1795abfa79d8329d8243b7d63ad2b7550a14e96)                                        |                           100 KUSD |
 | 1,500 KUSD | [On-chain revert](https://hashscan.io/testnet/transaction/0xf9a6af4ab823b1b258a937fb6b71184de6521eb298fb20187112c65351ec3d09), `OVER_TX_CAP` from the contract revert data |                           100 KUSD |
 
-[HCS topic `0.0.11748361`](https://hashscan.io/testnet/topic/0.0.11748361) contains message **#1** for the execution and **#2** for the revert. Both payloads match the receipt hashes and amounts.
+[HCS topic `0.0.11748361`](https://hashscan.io/testnet/topic/0.0.11748361) contains message **#1** for the execution and **#2** for the revert. Both payloads match the receipt hashes and amounts. The [evidence file](demo/EVIDENCE.json) links the raw Mirror Node records for both contract results and the topic messages.
 
 For a new take, use the team's prepared principal and testnet configuration. Keep `apps/agent/.env.hedera` in the approved secret-sharing channel and set your own `ANTHROPIC_API_KEY` locally. Run the preflight with `KAI_ENV_FILE=.env.hedera pnpm --filter @kai/agent check-scenario`. Start the service in Treasury Transfer mode, run the goal once, and verify the new receipts and HCS message sequence numbers using the [Hedera runbook](HEDERA_DEMO_RUNBOOK.md). The preflight checks whether the existing executor balance and remaining mandate allow the next take. The deployer key is only needed for privileged setup, which the team has already completed for this demo principal.
 
@@ -42,4 +42,4 @@ For a new take, use the team's prepared principal and testnet configuration. Kee
 | Hedera Testnet                         | The team ran `collect-evidence` and reported that all six checks passed. Both contract results and both HCS messages were independently checked against Hedera Mirror Node. The video uses public receipt evidence from this run. |
 | Code checks                            | Workspace typecheck, unit tests, web lint and the web production build passed locally on `553f846`. Four fork integration tests passed locally with Prague enabled.                                                               |
 
-The visual cut pairs the fixture-backed dashboard recording with independently verified Hedera receipts. See the [English voiceover script](demo/VOICEOVER.md) for recording cues. [ETHGlobal demo requirements](https://ethglobal.com/events/agenticmarkets/info/details)
+The video pairs the fixture-backed dashboard recording with independently verified Hedera receipts.

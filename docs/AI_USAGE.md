@@ -1,7 +1,6 @@
 # AI usage disclosure
 
-ETHGlobal asks teams to say where AI tools were used and to include the specs, prompts and plans behind the work.
-Keep this file current: add a row whenever AI writes or substantially edits a part of the repository.
+Where AI tools were used in this repository, and who reviewed the work.
 
 ## Tools
 
@@ -45,6 +44,5 @@ Keep this file current: add a row whenever AI writes or substantially edits a pa
 
 ## Inputs
 
-- The plan the team agreed: [`docs/PLAN.md`](PLAN.md).
 - The public [ERC-8226 specification and reference implementation](https://eips.ethereum.org/EIPS/eip-8226).
 - The agent's system prompt is in [`apps/agent/src/agent/prompt.ts`](../apps/agent/src/agent/prompt.ts).

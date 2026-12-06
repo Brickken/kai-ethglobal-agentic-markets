@@ -10,9 +10,10 @@ This repository holds the whole project: the contracts, the agent service and th
 web app talks to the agent service over HTTP and Server-Sent Events, and imports the ABIs, chains and event schema from
 `packages/shared`.
 
-Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
+Built at ETHGlobal Agentic Markets (December 2026).
 
-[Run the demo and see the evidence](docs/DEMO_GUIDE.md). The guide includes the video, slides and English voiceover.
+[Run the demo and see the evidence](docs/DEMO_GUIDE.md). The Hedera Testnet receipts and HCS messages are in
+[`docs/demo/EVIDENCE.json`](docs/demo/EVIDENCE.json).
 
 ## How it works
 
@@ -102,8 +103,7 @@ curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_T
 
 For the Ethereum demo, use the local RPC of the Anvil fork for the deploy and agent runtime. The Hedera demo targets
 Hedera Testnet: keep `PRINCIPAL_ADDRESS` set to the principal's EOA, set `KAI_DEMO_TOKEN` to an HTS token the principal
-holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`. See the
-[integration plan](docs/PLAN.md#integration-status).
+holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`.
 
 ## Mainnet fork mode
 
@@ -159,7 +159,7 @@ per step plus 250 per 1 % drop) and replays them on RAMS with caps suggested fro
 
 ## Web app (`apps/web`)
 
-See the [dashboard README](apps/web/README.md) for setup and the [operator guide](docs/DASHBOARD_OPERATOR_GUIDE.md) for the demo walkthrough and verification record.
+See the [dashboard README](apps/web/README.md) for setup and what each window does.
 
 Keep the agent API on a loopback interface or a private network accessible only to the UI server. Authenticate all
 dashboard API requests on the UI server and attach the agent bearer token there. For the timeline, use a same-origin
@@ -217,7 +217,7 @@ pnpm --filter @kai/agent create-hcs-topic     # create a Hedera Testnet HCS topi
 pnpm --filter @kai/agent collect-evidence     # verify and print submission-ready Markdown evidence from events.jsonl
 ```
 
-For the full Next.js proxy contract, see [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md); for the Hedera Testnet execution checklist, see [`docs/HEDERA_DEMO_RUNBOOK.md`](docs/HEDERA_DEMO_RUNBOOK.md).
+For the Hedera Testnet execution checklist, see [`docs/HEDERA_DEMO_RUNBOOK.md`](docs/HEDERA_DEMO_RUNBOOK.md).
 
 ## Executor checks
 
