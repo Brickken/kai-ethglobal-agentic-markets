@@ -10,9 +10,10 @@ This repository holds the whole project: the contracts, the agent service and th
 web app talks to the agent service over HTTP and Server-Sent Events, and imports the ABIs, chains and event schema from
 `packages/shared`.
 
-Backend review branch for ETHGlobal Agentic Markets (December 2026). Plan and owners: [`docs/PLAN.md`](docs/PLAN.md).
+Built at ETHGlobal Agentic Markets (December 2026).
 
-[Run the demo and see the evidence](docs/DEMO_GUIDE.md). The guide includes the video, slides and English voiceover.
+[Run the demo and see the evidence](docs/DEMO_GUIDE.md). The Hedera Testnet receipts and HCS messages are in
+[`docs/demo/EVIDENCE.json`](docs/demo/EVIDENCE.json).
 
 ## How it works
 
@@ -65,6 +66,8 @@ pnpm test                   # unit tests
 pnpm dev                    # agent service with reload
 ```
 
+After a contract change, run `pnpm contracts:build && pnpm abi:export` and commit the regenerated ABIs with it.
+
 ## Run it locally on anvil
 
 Initialize the pinned Foundry dependencies with `git submodule update --init --recursive`.
@@ -102,8 +105,7 @@ curl -X POST http://127.0.0.1:8787/runs -H "Authorization: Bearer $KAI_RUN_API_T
 
 For the Ethereum demo, use the local RPC of the Anvil fork for the deploy and agent runtime. The Hedera demo targets
 Hedera Testnet: keep `PRINCIPAL_ADDRESS` set to the principal's EOA, set `KAI_DEMO_TOKEN` to an HTS token the principal
-holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`. See the
-[integration plan](docs/PLAN.md#integration-status).
+holds, and set `KAI_EXECUTOR_FUND_AMOUNT`. Bootstrap creates and funds the principal's `StandaloneExecutor`.
 
 ## Mainnet fork mode
 
@@ -159,7 +161,7 @@ per step plus 250 per 1 % drop) and replays them on RAMS with caps suggested fro
 
 ## Web app (`apps/web`)
 
-See the [dashboard README](apps/web/README.md) for setup and the [operator guide](docs/DASHBOARD_OPERATOR_GUIDE.md) for the demo walkthrough and verification record.
+See the [dashboard README](apps/web/README.md) for setup and what each window does.
 
 Keep the agent API on a loopback interface or a private network accessible only to the UI server. Authenticate all
 dashboard API requests on the UI server and attach the agent bearer token there. For the timeline, use a same-origin
@@ -174,14 +176,6 @@ and types for the mandate grant signature, and the zod schema of the event feed.
 the Next.js default compiler options (`packages/shared/tsconfig.web.json`), so a change that would break the web build
 fails there first. Deployed addresses are in `contracts/deployments/<chainId>.json`, validated by `deploymentSchema`.
 
-## Working in this repository
-
-- Each folder has an owner: `contracts/` Thamer, `apps/agent/` Davide, `apps/web/` Maxi. `packages/shared` is the
-  contract between them, so announce changes to the event schema or the ABIs in the team chat.
-- Commit small and often, from your own GitHub account, and run `git pull --rebase` before you push. The hackathon
-  judges look at the commit history.
-- After a contract change, run `pnpm contracts:build && pnpm abi:export` and commit the regenerated ABIs with it.
-
 ## HTTP API
 
 | Method and path                          | Description                                                                                                                                       |
@@ -189,7 +183,7 @@ fails there first. Deployed addresses are in `contracts/deployments/<chainId>.js
 | `GET /health`                            | Status: chain, agent, principal, executor, registry, tokens, active `skill`, Treasury Transfer config, HCS status, interval trigger, runs enabled |
 | `POST /runs` `{ "goal": string }`        | Requires a bearer token and JSON. Returns `202`, `401` (auth), `415` (media type), `409` (busy or transaction pending) or `503` (disabled)        |
 | `GET /runs`, `GET /runs/:id`             | Run records: status, origin (`source`), summary, error                                                                                            |
-| `GET /runs/:id/evidence`                 | Structured judge-evidence summary for a run (two receipts, revert provenance, zero-delta balance check, and correlated HCS references)            |
+| `GET /runs/:id/evidence`                 | Structured evidence summary for a run (two receipts, revert provenance, zero-delta balance check, and correlated HCS references)                  |
 | `GET /events?afterId=&runId=&limit=`     | Event history as JSON                                                                                                                             |
 | `GET /events/stream?afterId=&runId=`     | Server-Sent Events: replays from `Last-Event-ID` or `afterId`, then streams live. Heartbeat event `ping`                                          |
 | `GET /mandate?target=&principal=&agent=` | The mandate for a target (defaults to `KAI_DEMO_TOKEN` in Treasury Transfer mode), enriched with on-chain treasury, caps, and balances            |
@@ -214,15 +208,15 @@ Before running or filming the Hedera Testnet (or Anvil) enforcement demo:
 ```bash
 pnpm --filter @kai/agent check-scenario       # read-only preflight: decimals, HTS associations, balances, cap & rule isolation
 pnpm --filter @kai/agent create-hcs-topic     # create a Hedera Testnet HCS topic (requires HEDERA_OPERATOR_ID / KEY)
-pnpm --filter @kai/agent collect-evidence     # verify and print submission-ready Markdown evidence from events.jsonl
+pnpm --filter @kai/agent collect-evidence     # verify and print the run evidence as Markdown from events.jsonl
 ```
 
-For the full Next.js proxy contract, see [`docs/DASHBOARD_HANDOFF.md`](docs/DASHBOARD_HANDOFF.md); for the Hedera Testnet execution checklist, see [`docs/HEDERA_DEMO_RUNBOOK.md`](docs/HEDERA_DEMO_RUNBOOK.md).
+For the Hedera Testnet execution checklist, see [`docs/HEDERA_DEMO_RUNBOOK.md`](docs/HEDERA_DEMO_RUNBOOK.md).
 
 ## Executor checks
 
 Before a run sends a transaction, it verifies the RPC chain ID and executor's RAMS registry. On Ethereum it
-checks the principal's EIP-7702 delegation. With the contracts in PR #2, the standalone path verifies that the
+checks the principal's EIP-7702 delegation. The standalone path verifies that the
 factory's address for the principal is deployed, belongs to that principal and can record execution. The
 enforcement demo still performs these identity checks.
 
@@ -256,7 +250,7 @@ receipt. The trigger calls the same run admission code as `POST /runs` and does 
 `GET /health` reports `intervalTrigger` as `{ "status": "enabled", "intervalMs", "nextRunAt" }` while the timer runs,
 and `{ "status": "disabled" }` otherwise. Each tick re-arms the timer one interval after it fires, so a delayed process
 shifts the schedule and `nextRunAt` is never in the past. Runs started by the trigger record `source: "interval"`, and runs started with
-`POST /runs` record `source: "manual"`. Runs recorded before this field have no `source`.
+`POST /runs` record `source: "manual"`.
 
 ## Transaction recovery and DEX limits
 
@@ -275,9 +269,8 @@ limits for every spendable asset when extending the strategy to additional calls
 
 The wizard collects a goal and draft limits, previews the planned transfers, then asks the principal to sign.
 Call `POST /simulations/transfers` from the UI server with the same bearer token used for `POST /runs`.
-Forge must be on the agent service's `PATH`. The endpoint returns `503` until the checkout includes the RAMS
-contracts from PR #2. The preview uses its own local fixture and can run without a deployment, agent key, or model
-API key. The adapter supplies the `kai_preview` alias when a fork URL is configured.
+Forge must be on the agent service's `PATH`. The preview uses its own local fixture and can run without a deployment,
+agent key, or model API key.
 
 Send a goal and the concrete transfer intents the UI wants to replay. Amounts are decimal strings in token base
 units. The preview supports up to 30 chronological transfers over 30 days. Use `null` for an unlimited cap or bucket.
@@ -304,13 +297,9 @@ A successful response has `source: "sim"`, the goal, the Ethereum fork metadata 
 Each step includes the reason, remaining bucket capacity (`available`), cumulative spend and simulated balance.
 The example returns `OK` followed by `RATE_LIMITED`. Invalid input returns `400`. A busy preview returns `409`.
 
-Forge executes transfers in an ephemeral EVM with fresh RAMS contracts and a demo token. The goal labels the run.
-For this version the caller supplies the actions, and the simulator replays them deterministically. There are no live
-transactions, signatures from the user's wallet, or writes to the live event stream. Optionally set
-`SIM_ETHEREUM_RPC_URL` to fork Ethereum mainnet or Sepolia at a pinned block for the request. The simulated mandate,
-balances and token stay synthetic on a fork. The live agent's RPC configuration is independent. Hedera, HTS and
-SaucerSwap are outside the preview. For the transfer-only demo, leave the fork URL unset to avoid the public RPC
-dependency. Use it when demonstrating replay against a pinned Ethereum block.
+Forge replays the transfers deterministically in an ephemeral EVM with fresh RAMS contracts and a demo token. There
+are no live transactions, wallet signatures, or writes to the live event stream. Optionally set `SIM_ETHEREUM_RPC_URL`
+to fork Ethereum mainnet or Sepolia at a pinned block.
 
 ## Hackathon disclosure
 
@@ -321,4 +310,3 @@ dependency. Use it when demonstrating replay against a pinned Ethereum block.
   baseline, lenses and swap-sizing logic.
 - **New work:** the submission demonstrates the operator dashboard, the fork and Uniswap skill, the Forecast replay, and Treasury Transfer with HCS receipt correlation on Hedera Testnet. The [AI usage log](docs/AI_USAGE.md) records the contributions and pending human review.
 - **Dependencies and data:** the project vendors the public ERC-8226 implementation. The Ethereum rehearsal uses Uniswap v3 contracts on the local fork. The forecast snapshots use public Chainlink ETH/USD rounds and TimesFM 2.5 weights under Apache-2.0. The forecast scenarios are illustrative.
-- **Track:** disclose the reused prototype and assets when submitting. Confirm the applicable Continuity track and partner eligibility with ETHGlobal before submission. [Event rules](https://ethglobal.com/events/agenticmarkets/info/details)

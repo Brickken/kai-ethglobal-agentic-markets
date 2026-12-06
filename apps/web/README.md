@@ -1,7 +1,5 @@
 # Kai dashboard
 
-See the [operator guide and verification record](../../docs/DASHBOARD_OPERATOR_GUIDE.md) for what each window does, the Anvil demo walkthrough, and the remaining Hedera and Uniswap checks.
-
 From the monorepo root, install the workspace and start the dashboard.
 
 ```bash
@@ -11,6 +9,23 @@ pnpm --filter @kai/web dev
 
 Open `http://localhost:3000`. To verify the dashboard, run `pnpm --filter @kai/web lint`,
 `pnpm --filter @kai/web typecheck`, and `pnpm --filter @kai/web build`.
+
+## What each window does
+
+| Window                      | What to use it for                                                                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Terminal**                | Type `help`, `status`, `mandate` or `clear` in the CRT. Scroll inside the window for the goal editor and **Run once**. Use **Treasury Transfer** to prepare a goal for the configured token and treasury. |
+| **Overview**                | Check the chain, active deployment-wide skill, agent, principal and executor addresses.                                                                                                                   |
+| **RAMS · Mandate**          | Review the configured mandate, expiry, balances, per-transaction cap and remaining allowance. Open **Build a mandate** to inspect another contract and grant a scoped ERC-20 transfer permission.         |
+| **Forecast**                | Inspect Chainlink history and the forecast band, then use Forge to replay the scenario's proposed USDC outflows under separate simulated RAMS caps.                                                       |
+| **Autonomous trigger**      | View schedule metadata when the agent reports it. The current agent starts its interval from environment configuration. Scheduled runs appear in history.                                                 |
+| **History & live timeline** | Choose a run and follow checks, transaction hashes, receipts and failure reasons. A run link preserves the selected run across reloads.                                                                   |
+| **HCS audit trail**         | Review audit messages for the selected run, including topic, sequence and explorer links. When the evidence API is available, Kai checks its report against the run’s receipts and HCS events.            |
+
+Drag a desktop window by its title bar, or focus the bar and use the arrow keys. Use the caret, Enter or a
+double-click on the title bar to fold it. The dock reopens closed windows and restores the default layout.
+The layout is saved in the current browser. On narrow screens the windows stack in a scrollable column.
+Switch to **Dojo** to see the cobra backdrop. Kai skips the backdrop animation when the system requests reduced motion.
 
 ## Operator access and agent connection
 
@@ -68,5 +83,5 @@ exercise the same backend admission guard. Stop the agent at the end of the rehe
 The agent reports its schedule on `GET /health` as `intervalTrigger` with `status: "enabled"`,
 `intervalMs` and `nextRunAt`, or `status: "disabled"`. The Schedule panel reads `/api/kai/health`
 again after each `nextRunAt` passes, so the time stays current during long runs. Run records include `source: "manual"`
-or `source: "interval"`; runs recorded before the agent tracked the origin have no label. Schedule
+or `source: "interval"`. Schedule
 management remains process configuration until the agent provides an authenticated API.
